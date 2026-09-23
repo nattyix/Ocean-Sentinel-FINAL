@@ -1,0 +1,38 @@
+# Web framework
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+
+# Data validation / settings
+pydantic==2.10.4
+pydantic-settings==2.7.1
+
+# Database
+sqlalchemy==2.0.36
+alembic==1.14.0
+psycopg[binary]==3.2.3
+
+# Caching
+redis==5.2.1
+
+# HTTP / uploads
+httpx==0.28.1
+python-multipart==0.0.20
+python-dotenv==1.0.1
+
+# Data / scientific computing
+numpy==2.4.6
+pandas==3.0.3
+scipy==1.18.1
+netCDF4==1.7.4
+
+# AI / ML
+scikit-learn==1.9.0
+shap==0.52.0
+torch==2.13.0
+torchvision==0.28.0
+joblib==1.6.0
+
+# Computer vision / images
+opencv-python==5.0.0.93
+pillow==12.3.0
+matplotlib==3.11.0

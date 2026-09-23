@@ -1,0 +1,67 @@
+"""AI inference endpoints — POST /predict/{wave,cv,magnetic,network}.
+
+Each engine's inference service already returns the full
+prediction/confidence/explanation/timing/version contract (see
+app/schemas/prediction.py); these routes are thin — model-not-trained
+errors are the only thing translated into an HTTP response here.
+"""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, File, UploadFile
+
+from app.core.exceptions import ServiceUnavailableError
+from app.schemas.prediction import (
+    CommunicationPredictionRequest,
+    CommunicationPredictionResponse,
+    CVPredictionResponse,
+    GeomagneticPredictionRequest,
+    GeomagneticPredictionResponse,
+    WavePredictionRequest,
+    WavePredictionResponse,
+)
+from app.services.inference import communication_engine, cv_engine, geomagnetic_engine, wave_engine
+from app.services.inference.model_loader import ModelNotTrainedError
+
+router = APIRouter(prefix="/predict", tags=["predict"])
+
+
+@router.post("/wave", response_model=WavePredictionResponse, summary="Wave anomaly inference")
+def predict_wave(request: WavePredictionRequest) -> WavePredictionResponse:
+    try:
+        return wave_engine.predict(request)
+    except ModelNotTrainedError as exc:
+        raise ServiceUnavailableError(str(exc)) from exc
+
+
+@router.post(
+    "/magnetic",
+    response_model=GeomagneticPredictionResponse,
+    summary="Geomagnetic anomaly inference",
+)
+def predict_magnetic(request: GeomagneticPredictionRequest) -> GeomagneticPredictionResponse:
+    try:
+        return geomagnetic_engine.predict(request)
+    except ModelNotTrainedError as exc:
+        raise ServiceUnavailableError(str(exc)) from exc
+
+
+@router.post(
+    "/network",
+    response_model=CommunicationPredictionResponse,
+    summary="Communication anomaly inference",
+)
+def predict_network(request: CommunicationPredictionRequest) -> CommunicationPredictionResponse:
+    try:
+        return communication_engine.predict(request)
+    except ModelNotTrainedError as exc:
+        raise ServiceUnavailableError(str(exc)) from exc
+
+
+@router.post("/cv", response_model=CVPredictionResponse, summary="Sea-state image classification")
+async def predict_cv(file: UploadFile = File(...)) -> CVPredictionResponse:
+    try:
+        image_bytes = await file.read()
+        return cv_engine.predict(image_bytes)
+    except ModelNotTrainedError as exc:
+        raise ServiceUnavailableError(str(exc)) from exc
