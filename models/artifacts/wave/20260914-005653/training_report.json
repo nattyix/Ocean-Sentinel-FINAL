@@ -1,0 +1,58 @@
+{
+  "engine": "wave",
+  "version": "20260914-005653",
+  "dataset": {
+    "row_count": 12576,
+    "source_files": [
+      "46042h2023.txt"
+    ],
+    "train_rows": 8803,
+    "validation_rows": 1886,
+    "test_rows": 1887,
+    "train_anomaly_count": 307,
+    "validation_anomaly_count": 58,
+    "test_anomaly_count": 68
+  },
+  "thresholding": {
+    "method": "validation percentile",
+    "percentile": 95,
+    "isolation_forest_threshold": -0.04776899283326136,
+    "lstm_autoencoder_threshold": 1.2669559717178345
+  },
+  "model_comparison": {
+    "isolation_forest": {
+      "validation": {
+        "precision": 0.05263157894736842,
+        "recall": 0.08620689655172414,
+        "f1": 0.06535947712418301,
+        "roc_auc": 0.5298045725496114
+      },
+      "test": {
+        "precision": 0.06299212598425197,
+        "recall": 0.11764705882352941,
+        "f1": 0.08205128205128205,
+        "roc_auc": 0.5413527148077483
+      }
+    },
+    "lstm_autoencoder": {
+      "validation": {
+        "precision": 0.010638297872340425,
+        "recall": 0.017241379310344827,
+        "f1": 0.013157894736842105,
+        "roc_auc": 0.5159793520961039
+      },
+      "test": {
+        "precision": 0.03759398496240601,
+        "recall": 0.07462686567164178,
+        "f1": 0.05,
+        "roc_auc": 0.49461646988935914
+      }
+    }
+  },
+  "selected_deployable_model": "isolation_forest",
+  "deployment_reason": "Isolation Forest is selected for deployment because the current Wave inference API accepts a single observation, while the LSTM autoencoder requires a historical sequence of 12 observations. The LSTM is retained as a training-time comparison model.",
+  "lstm_training": {
+    "epochs": 30,
+    "final_training_loss": 0.810380220413208
+  }
+}

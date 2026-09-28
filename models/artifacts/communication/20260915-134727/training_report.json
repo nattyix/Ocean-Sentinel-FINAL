@@ -1,0 +1,99 @@
+{
+  "engine": "communication",
+  "version": "20260915-134727",
+  "ground_truth_method": "exact simulator injection log",
+  "ground_truth_is_proxy": false,
+  "dataset": {
+    "rows": 19996,
+    "train_rows": 13997,
+    "validation_rows": 2999,
+    "test_rows": 3000,
+    "train_anomaly_rate": 0.048581838965492605,
+    "validation_anomaly_rate": 0.056018672890963656,
+    "test_anomaly_rate": 0.04933333333333333
+  },
+  "features": [
+    "latency_ms",
+    "packet_loss_pct",
+    "signal_strength_dbm",
+    "dropout_duration_s",
+    "reliability_score",
+    "rolling_dropout_rate",
+    "message_interval_s",
+    "message_interval_deviation_s"
+  ],
+  "preprocessing": {
+    "scaler": "StandardScaler",
+    "fit_on": "training_split_only"
+  },
+  "split": {
+    "method": "chronological",
+    "train": 0.7,
+    "validation": 0.15,
+    "test": 0.15
+  },
+  "model_comparison": {
+    "isolation_forest": {
+      "validation": {
+        "precision": 1.0,
+        "recall": 0.8928571428571429,
+        "f1": 0.9433962264150944,
+        "roc_auc": 0.9996026139173437
+      },
+      "validation_threshold": 0.11038425221369001,
+      "validation_threshold_selection": {
+        "threshold": 0.11038425221369001,
+        "percentile": 95.0,
+        "precision": 1.0,
+        "recall": 0.8928571428571429,
+        "f1": 0.9433962264150944,
+        "roc_auc": 0.9996026139173437
+      }
+    },
+    "random_forest": {
+      "validation": {
+        "precision": 1.0,
+        "recall": 0.9702380952380952,
+        "f1": 0.9848942598187311,
+        "roc_auc": 1.0
+      },
+      "validation_threshold": 1.0,
+      "validation_threshold_selection": {
+        "threshold": 1.0,
+        "percentile": 95.0,
+        "precision": 1.0,
+        "recall": 0.9702380952380952,
+        "f1": 0.9848942598187311,
+        "roc_auc": 1.0
+      }
+    }
+  },
+  "selected_model": "random_forest",
+  "deployment": {
+    "threshold": 1.0,
+    "threshold_source": "validation_only",
+    "threshold_selection_metric": "validation_f1",
+    "validation_selection": {
+      "threshold": 1.0,
+      "percentile": 95.0,
+      "precision": 1.0,
+      "recall": 0.9702380952380952,
+      "f1": 0.9848942598187311,
+      "roc_auc": 1.0
+    }
+  },
+  "final_test_metrics": {
+    "precision": 1.0,
+    "recall": 0.9662162162162162,
+    "f1": 0.9828178694158075,
+    "roc_auc": 1.0
+  },
+  "is_preliminary": false,
+  "methodology_notes": [
+    "Test data was not used for model selection.",
+    "Test data was not used for threshold tuning.",
+    "The scaler was fitted on training data only.",
+    "The deployment threshold was frozen before final test evaluation.",
+    "Both candidate models remain saved for reproducibility."
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "engine": "geomagnetic",
+  "version": "20260914-050403",
+  "ground_truth_method": "NOAA planetary Kp-index storm scale (Kp>=5 minor storm-or-greater, Kp>=7 severe storm)",
+  "data_source": "BOU definitive 1-minute geomagnetic observatory measurements, 2023",
+  "feature_columns": [
+    "magnetic_intensity_nt",
+    "magnetic_x_nt",
+    "magnetic_y_nt",
+    "magnetic_z_nt",
+    "magnetic_change_nt",
+    "magnetic_rate_nt_per_min",
+    "intensity_rolling_mean_nt",
+    "intensity_rolling_std_nt",
+    "intensity_deviation_from_rolling_mean_nt"
+  ],
+  "target_column": "storm_label",
+  "target_leakage_prevention": "Kp is used only for ground truth and is excluded from model features.",
+  "thresholding": {
+    "method": "percentile",
+    "percentile": 90,
+    "source": "validation_only"
+  },
+  "model_selection": {
+    "metric": "validation_f1",
+    "selected_model": "one_class_svm"
+  },
+  "model_comparison": {
+    "isolation_forest": {
+      "validation": {
+        "precision": 0.21956673654786862,
+        "recall": 0.6314308681672026,
+        "f1": 0.3258322098931868,
+        "roc_auc": 0.8855936982055173
+      },
+      "test": {
+        "precision": 0.1241617422481907,
+        "recall": 0.8205353225098727,
+        "f1": 0.21568627450980393,
+        "roc_auc": 0.9002109246695391
+      },
+      "validation_threshold": 0.05693872528971988
+    },
+    "one_class_svm": {
+      "validation": {
+        "precision": 0.25688329839273233,
+        "recall": 0.7387459807073955,
+        "f1": 0.381209167271596,
+        "roc_auc": 0.8472888705843076
+      },
+      "test": {
+        "precision": 0.06788297758614546,
+        "recall": 0.8358929354980255,
+        "f1": 0.12556851888471426,
+        "roc_auc": 0.8425520557846353
+      },
+      "validation_threshold": 461.0943414069924
+    }
+  },
+  "best_model": "one_class_svm",
+  "selected_anomaly_threshold": 461.0943414069924,
+  "is_preliminary": false
+}

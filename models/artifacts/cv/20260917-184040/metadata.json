@@ -1,0 +1,36 @@
+{
+  "engine": "cv",
+  "version": "20260917-184040",
+  "framework": "torch",
+  "model_class": "mobilenet_v2",
+  "trained_at": "20260917-184040",
+  "feature_names": [
+    "image"
+  ],
+  "hyperparameters": {
+    "epochs": 10,
+    "batch_size": 32,
+    "lr": 0.0001,
+    "ordinal_weight": 0.15,
+    "ordinal_loss": true,
+    "frozen_backbone": false,
+    "fine_tune_layers": 3,
+    "best_validation_accuracy": 0.880375
+  },
+  "random_seed": 42,
+  "dataset_summary": {
+    "train": 72000,
+    "val": 24000,
+    "test": 4800
+  },
+  "is_preliminary": false,
+  "preliminary_note": "",
+  "extra": {
+    "class_names": [
+      "beaufort_1",
+      "beaufort_2",
+      "beaufort_3",
+      "beaufort_4"
+    ]
+  }
+}

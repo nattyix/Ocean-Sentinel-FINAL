@@ -1,0 +1,45 @@
+{
+  "engine": "geomagnetic",
+  "version": "20260914-050403",
+  "framework": "sklearn",
+  "model_class": "one_class_svm",
+  "trained_at": "20260914-050403",
+  "feature_names": [
+    "magnetic_intensity_nt",
+    "magnetic_x_nt",
+    "magnetic_y_nt",
+    "magnetic_z_nt",
+    "magnetic_change_nt",
+    "magnetic_rate_nt_per_min",
+    "intensity_rolling_mean_nt",
+    "intensity_rolling_std_nt",
+    "intensity_deviation_from_rolling_mean_nt"
+  ],
+  "hyperparameters": {
+    "anomaly_percentile": 90,
+    "threshold_source": "validation_only"
+  },
+  "random_seed": 42,
+  "dataset_summary": {
+    "row_count": 476956,
+    "train_rows": 333869,
+    "val_rows": 71543,
+    "test_rows": 71544,
+    "source": "BOU definitive 1-minute 2023",
+    "ground_truth_source": "NOAA planetary Kp",
+    "storm_threshold_kp": 5.0
+  },
+  "is_preliminary": false,
+  "preliminary_note": null,
+  "extra": {
+    "selected_model": "one_class_svm",
+    "anomaly_threshold": 461.0943414069924,
+    "threshold_source": "validation_only",
+    "threshold_percentile": 90,
+    "isolation_forest_threshold": 0.05693872528971988,
+    "one_class_svm_threshold": 461.0943414069924,
+    "validation_model_selection_metric": "f1",
+    "ground_truth": "NOAA planetary Kp-index storm scale: Kp>=5 minor storm-or-greater, Kp>=7 severe storm",
+    "data_source": "Boulder (BOU) definitive 1-minute geomagnetic observatory data"
+  }
+}

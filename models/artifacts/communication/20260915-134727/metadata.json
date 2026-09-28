@@ -1,0 +1,112 @@
+{
+  "engine": "communication",
+  "version": "20260915-134727",
+  "framework": "sklearn",
+  "model_class": "random_forest",
+  "trained_at": "20260915-134727",
+  "feature_names": [
+    "latency_ms",
+    "packet_loss_pct",
+    "signal_strength_dbm",
+    "dropout_duration_s",
+    "reliability_score",
+    "rolling_dropout_rate",
+    "message_interval_s",
+    "message_interval_deviation_s"
+  ],
+  "hyperparameters": {
+    "anomaly_percentile": 95.0,
+    "threshold_selection": "validation_f1",
+    "n_rows_generated": 20000,
+    "isolation_forest_estimators": 200,
+    "random_forest_estimators": 200,
+    "random_seed": 42
+  },
+  "random_seed": 42,
+  "dataset_summary": {
+    "row_count": 19996,
+    "train_rows": 13997,
+    "validation_rows": 2999,
+    "test_rows": 3000,
+    "train_anomaly_rate": 0.048581838965492605,
+    "validation_anomaly_rate": 0.056018672890963656,
+    "test_anomaly_rate": 0.04933333333333333
+  },
+  "is_preliminary": false,
+  "preliminary_note": "",
+  "extra": {
+    "ground_truth": "exact simulator anomaly injection log",
+    "ground_truth_is_proxy": false,
+    "selected_model": "random_forest",
+    "deployment_threshold": 1.0,
+    "threshold_source": "validation_only",
+    "threshold_selection_metric": "validation_f1",
+    "threshold_percentile_candidates": [
+      80.0,
+      85.0,
+      90.0,
+      92.5,
+      95.0,
+      97.5,
+      99.0
+    ],
+    "validation_metrics": {
+      "precision": 1.0,
+      "recall": 0.9702380952380952,
+      "f1": 0.9848942598187311,
+      "roc_auc": 1.0
+    },
+    "test_metrics": {
+      "precision": 1.0,
+      "recall": 0.9662162162162162,
+      "f1": 0.9828178694158075,
+      "roc_auc": 1.0
+    },
+    "model_comparison": {
+      "isolation_forest": {
+        "validation": {
+          "precision": 1.0,
+          "recall": 0.8928571428571429,
+          "f1": 0.9433962264150944,
+          "roc_auc": 0.9996026139173437
+        },
+        "validation_threshold": 0.11038425221369001,
+        "validation_threshold_selection": {
+          "threshold": 0.11038425221369001,
+          "percentile": 95.0,
+          "precision": 1.0,
+          "recall": 0.8928571428571429,
+          "f1": 0.9433962264150944,
+          "roc_auc": 0.9996026139173437
+        }
+      },
+      "random_forest": {
+        "validation": {
+          "precision": 1.0,
+          "recall": 0.9702380952380952,
+          "f1": 0.9848942598187311,
+          "roc_auc": 1.0
+        },
+        "validation_threshold": 1.0,
+        "validation_threshold_selection": {
+          "threshold": 1.0,
+          "percentile": 95.0,
+          "precision": 1.0,
+          "recall": 0.9702380952380952,
+          "f1": 0.9848942598187311,
+          "roc_auc": 1.0
+        }
+      }
+    },
+    "feature_names": [
+      "latency_ms",
+      "packet_loss_pct",
+      "signal_strength_dbm",
+      "dropout_duration_s",
+      "reliability_score",
+      "rolling_dropout_rate",
+      "message_interval_s",
+      "message_interval_deviation_s"
+    ]
+  }
+}

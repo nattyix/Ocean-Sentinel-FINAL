@@ -1,0 +1,45 @@
+{
+  "engine": "wave",
+  "version": "20260914-005653",
+  "framework": "sklearn",
+  "model_class": "isolation_forest",
+  "trained_at": "20260914-005653",
+  "feature_names": [
+    "wave_height_m",
+    "dominant_wave_period_s",
+    "wind_speed_mps",
+    "atmospheric_pressure_hpa",
+    "wave_height_rolling_mean_m",
+    "wave_height_rolling_std_m",
+    "wave_energy",
+    "pressure_trend_hpa_per_hr",
+    "wind_trend_mps_per_hr"
+  ],
+  "hyperparameters": {
+    "sequence_window": 12,
+    "anomaly_percentile": 95,
+    "lstm_hidden_size": 32,
+    "isolation_forest_contamination": 0.05
+  },
+  "random_seed": 42,
+  "dataset_summary": {
+    "row_count": 12576,
+    "source_files": [
+      "46042h2023.txt"
+    ],
+    "train_rows": 8803,
+    "val_rows": 1886,
+    "test_rows": 1887
+  },
+  "is_preliminary": false,
+  "preliminary_note": "",
+  "extra": {
+    "selected_model": "isolation_forest",
+    "anomaly_threshold": -0.04776899283326136,
+    "threshold_source": "validation_only",
+    "threshold_percentile": 95,
+    "isolation_forest_threshold": -0.04776899283326136,
+    "lstm_autoencoder_threshold": 1.2669559717178345,
+    "deployment_reason": "Isolation Forest is selected for deployment because the current Wave inference API accepts a single observation, while the LSTM autoencoder requires a historical sequence of 12 observations. The LSTM is retained as a training-time comparison model."
+  }
+}

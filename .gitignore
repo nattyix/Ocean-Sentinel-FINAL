@@ -22,8 +22,45 @@ datasets/simulated/
 datasets/processed/
 
 # ML artifacts / generated model outputs
-models/artifacts/
+models/artifacts/*
 backend/models/artifacts/
+
+# Production model artifacts required for deployment
+!models/artifacts/
+!models/artifacts/cv/
+!models/artifacts/cv/latest.json
+!models/artifacts/cv/20260917-184040/
+!models/artifacts/cv/20260917-184040/*
+!models/artifacts/wave/
+!models/artifacts/wave/latest.json
+!models/artifacts/wave/20260914-005653/
+!models/artifacts/wave/20260914-005653/*
+!models/artifacts/geomagnetic/
+!models/artifacts/geomagnetic/latest.json
+!models/artifacts/geomagnetic/20260914-050403/
+!models/artifacts/geomagnetic/20260914-050403/*
+!models/artifacts/communication/
+!models/artifacts/communication/latest.json
+!models/artifacts/communication/20260915-134727/
+!models/artifacts/communication/20260915-134727/*
+
+# Explicitly ignore historical model runs and generated analysis
+models/artifacts/cv/*/
+models/artifacts/cv/calibration/
+models/artifacts/cv/error_analysis/
+models/artifacts/wave/*/
+models/artifacts/geomagnetic/*/
+models/artifacts/communication/*/
+
+# Re-include only the production versions
+!models/artifacts/cv/20260917-184040/
+!models/artifacts/cv/20260917-184040/*
+!models/artifacts/wave/20260914-005653/
+!models/artifacts/wave/20260914-005653/*
+!models/artifacts/geomagnetic/20260914-050403/
+!models/artifacts/geomagnetic/20260914-050403/*
+!models/artifacts/communication/20260915-134727/
+!models/artifacts/communication/20260915-134727/*
 
 # Hardware build outputs
 hardware/esp32/firmware/build/
@@ -36,3 +73,4 @@ hardware/esp32/firmware/config.h
 
 # Logs
 *.log
+
