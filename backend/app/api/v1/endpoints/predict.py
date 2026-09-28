@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, File, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -32,6 +34,7 @@ from app.services.inference import (
     wave_engine,
 )
 from app.services.inference.model_loader import ModelNotTrainedError
+from app.services.wave_live import build_latest_wave_payload
 
 router = APIRouter(prefix="/predict", tags=["predict"])
 
@@ -44,6 +47,44 @@ router = APIRouter(prefix="/predict", tags=["predict"])
 def predict_wave(request: WavePredictionRequest) -> WavePredictionResponse:
     try:
         return wave_engine.predict(request)
+    except ModelNotTrainedError as exc:
+        raise ServiceUnavailableError(str(exc)) from exc
+
+
+@router.post(
+    "/wave/live",
+    summary="Live Wave anomaly inference from stored NOAA-NDBC observations",
+)
+def predict_wave_live(
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    try:
+        result = build_latest_wave_payload(db)
+
+        if result is None:
+            raise ServiceUnavailableError(
+                "No complete real NOAA-NDBC Wave observation is available."
+            )
+
+        payload, metadata = result
+
+        prediction = wave_engine.predict(
+            WavePredictionRequest(**payload)
+        )
+
+        return {
+            **prediction.model_dump(by_alias=True),
+            "stationCode": metadata["station_code"],
+            "stationName": metadata["station_name"],
+            "source": metadata["source"],
+            "observationTimestamp": metadata["observation_timestamp"],
+            "dataAgeSeconds": metadata["data_age_seconds"],
+            "dataStatus": metadata["data_status"],
+            "freshnessThresholdSeconds": metadata[
+                "freshness_threshold_seconds"
+            ],
+        }
+
     except ModelNotTrainedError as exc:
         raise ServiceUnavailableError(str(exc)) from exc
 
@@ -135,8 +176,6 @@ def predict_network_live(
 
         events = list(reversed(events))
 
-        # Keep only one event for each timestamp so temporal
-        # feature calculation receives strictly increasing timestamps.
         unique_events = []
         seen_timestamps = set()
 
@@ -153,8 +192,6 @@ def predict_network_live(
                 "At least two unique timestamps are required."
             )
 
-        # Use the most recent five unique observations for the
-        # rolling communication features.
         events = unique_events[-5:]
 
         if len(events) < 2:

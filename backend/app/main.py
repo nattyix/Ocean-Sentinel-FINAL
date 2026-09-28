@@ -1,4 +1,4 @@
-"""FastAPI application factory and ASGI entrypoint.
+﻿"""FastAPI application factory and ASGI entrypoint.
 
 Run locally with: uvicorn app.main:app --reload
 """
@@ -13,6 +13,7 @@ from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import get_logger
 from app.core.middleware import register_middleware
+from app.services.automatic_runner import create_runner
 
 logger = get_logger(__name__)
 
@@ -20,8 +21,23 @@ logger = get_logger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
-    logger.info("%s starting up in '%s' mode", settings.project_name, settings.environment)
-    yield
+
+    logger.info(
+        "%s starting up in '%s' mode",
+        settings.project_name,
+        settings.environment,
+    )
+
+    runner = create_runner(interval_seconds=300)
+    app.state.automatic_runner = runner
+
+    await runner.start()
+
+    try:
+        yield
+    finally:
+        await runner.stop()
+
     logger.info("%s shutting down", settings.project_name)
 
 

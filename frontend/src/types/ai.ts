@@ -1,4 +1,4 @@
-/** Types mirroring backend/app/schemas/prediction.py */
+﻿/** Types mirroring backend/app/schemas/prediction.py */
 
 export interface FeatureContribution {
   feature: string
@@ -30,6 +30,16 @@ export interface WavePredictionResponse extends PredictionBase {
   isAnomaly: boolean
   anomalyScore: number
   topContributingFeatures: FeatureContribution[]
+}
+
+export interface WaveLivePredictionResponse extends WavePredictionResponse {
+  stationCode: string
+  stationName: string
+  source: string
+  observationTimestamp: string
+  dataAgeSeconds: number
+  dataStatus: 'fresh' | 'stale'
+  freshnessThresholdSeconds: number
 }
 
 export interface GeomagneticPredictionRequest {
