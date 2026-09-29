@@ -24,6 +24,15 @@ datasets/processed/
 # ML artifacts / generated model outputs
 models/artifacts/*
 backend/models/artifacts/
+!backend/models/artifacts/
+!backend/models/artifacts/cv/
+!backend/models/artifacts/cv/ood/
+!backend/models/artifacts/cv/ood/ood_detector.json
+!backend/models/artifacts/cv/ood/ood_detector_stats.npz
+
+backend/models/artifacts/cv/ood/*
+!backend/models/artifacts/cv/ood/ood_detector.json
+!backend/models/artifacts/cv/ood/ood_detector_stats.npz
 
 # Production model artifacts required for deployment
 !models/artifacts/

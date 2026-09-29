@@ -1,0 +1,30 @@
+{
+  "engine": "cv",
+  "method": "class_conditional_standardized_distance",
+  "model_version": "20260912-022449",
+  "feature_dimension": 1280,
+  "validation_images": 24000,
+  "classes": [
+    "beaufort_1",
+    "beaufort_2",
+    "beaufort_3",
+    "beaufort_4"
+  ],
+  "variance_epsilon": 1e-06,
+  "statistics_file": "ood_detector_stats.npz",
+  "thresholds": {
+    "known_max": 1.4859226942062378,
+    "unknown_min": 1.657362937927246,
+    "known_percentile": 96.0,
+    "unknown_percentile": 98.0
+  },
+  "validation_score_statistics": {
+    "mean": 0.9323577284812927,
+    "median": 0.8763843774795532,
+    "p95": 1.4313446283340454,
+    "p96": 1.4859226942062378,
+    "p98": 1.657362937927246,
+    "p99": 1.8185499906539917,
+    "nearest_class_agreement": 0.9342083333333333
+  }
+}
