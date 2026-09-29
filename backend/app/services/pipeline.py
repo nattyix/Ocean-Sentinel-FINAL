@@ -200,7 +200,6 @@ def run_communication_pipeline(
             packet_loss_pct=[r["packet_loss_pct"] for r in ordered],
             latency_ms=[r["latency_ms"] for r in ordered],
             satellite_link_up=[r["satellite_link_up"] for r in ordered],
-            timestamps=timestamps,
         )
         feature_records = [
             {"station_id": station.id, "timestamp": ts, "feature_version": "v1", **feat}

@@ -13,18 +13,6 @@ export interface ModuleDetail {
   raw_summary: string
 }
 
-export interface FusionConsistency {
-  consistencyScore: number
-  consistencyLevel: 'HIGH' | 'MODERATE' | 'LOW' | 'INSUFFICIENT_DATA'
-  availableModules: ModuleName[]
-  riskScores: Partial<Record<ModuleName, number>>
-  highestRiskModule: ModuleName | null
-  lowestRiskModule: ModuleName | null
-  riskScoreRange: number
-  standardDeviation: number
-  disagreementModules: ModuleName[]
-}
-
 export interface RiskTimelinePoint {
   horizon: 'current' | '30min' | '1h' | '6h' | '24h'
   risk_score: number
@@ -48,7 +36,6 @@ export interface FusionResult {
   recommendations: Recommendation[]
   affectedModules: ModuleName[]
   moduleDetails: ModuleDetail[]
-  consistency: FusionConsistency
   riskTimeline: RiskTimelinePoint[]
   predictionTimestamp: string
   fusionLatencyMs: number

@@ -15,6 +15,7 @@ from app.api.v1.endpoints import (
     model_insights,
     navigation,
     predict,
+    sentinel_log,
     wave,
 )
 
@@ -32,3 +33,4 @@ api_router.include_router(fusion.router)
 api_router.include_router(alerts.router)
 api_router.include_router(hardware.router)
 api_router.include_router(navigation.router)
+api_router.include_router(sentinel_log.router)

@@ -37,6 +37,9 @@ services:
     environment:
       POSTGRES_HOST: postgres
       REDIS_HOST: redis
+      MODEL_ARTIFACTS_ROOT: /models/artifacts
+    volumes:
+      - ./models/artifacts:/models/artifacts:ro
     ports:
       - "8000:8000"
     depends_on:

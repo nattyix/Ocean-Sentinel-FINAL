@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.logging import get_logger
 from app.models.hardware import HardwareCommandRecord, HardwareTelemetryRecord
 from app.schemas.fusion import MaritimeRisk
 from app.schemas.hardware import (
@@ -35,6 +36,7 @@ from app.services.hardware.comm_test import DroppedPacket, comm_test
 # sane default for callers that don't have settings handy.
 # ESP32 sends every 2 s → 5 s timeout detects loss within ~3 telemetry cycles.
 DEFAULT_ONLINE_TIMEOUT_S = 5.0
+logger = get_logger(__name__)
 
 
 def _as_utc_aware(value: datetime) -> datetime:
@@ -56,6 +58,7 @@ def _to_telemetry_out(record: HardwareTelemetryRecord) -> TelemetryOut:
         sequence=record.sequence,
         firmware_version=record.firmware_version,
         uptime_s=record.uptime_s,
+        wifi_rssi_dbm=record.wifi_rssi_dbm,
         accelerometer=record.accelerometer,
         gyroscope=record.gyroscope,
         magnetic_field=record.magnetic_field,
@@ -102,18 +105,42 @@ def record_telemetry(db: Session, payload: TelemetryRequest) -> TelemetryAck:
             device_id=payload.device_id, status="simulated_drop", received_at=datetime.now(UTC)
         )
 
+    latest = db.execute(
+        select(HardwareTelemetryRecord)
+        .where(HardwareTelemetryRecord.device_id == payload.device_id)
+        .order_by(HardwareTelemetryRecord.received_at.desc(), HardwareTelemetryRecord.id.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+
     existing = db.execute(
-    select(HardwareTelemetryRecord.id).where(
-        HardwareTelemetryRecord.device_id == payload.device_id,
-        HardwareTelemetryRecord.sequence == payload.sequence,
-        HardwareTelemetryRecord.timestamp_ms == payload.timestamp_ms,
-    )
-).scalar_one_or_none()
+        select(HardwareTelemetryRecord.id).where(
+            HardwareTelemetryRecord.device_id == payload.device_id,
+            HardwareTelemetryRecord.sequence == payload.sequence,
+            HardwareTelemetryRecord.timestamp_ms == payload.timestamp_ms,
+        )
+    ).scalar_one_or_none()
 
     if existing is not None:
         return TelemetryAck(
             device_id=payload.device_id, status="duplicate", received_at=datetime.now(UTC)
         )
+
+    if latest is not None:
+        if payload.sequence < latest.sequence:
+            logger.warning(
+                "Telemetry sequence reset for device=%s previous=%s current=%s",
+                payload.device_id,
+                latest.sequence,
+                payload.sequence,
+            )
+        current_health = payload.sensor_status.model_dump()
+        if latest.sensor_status != current_health:
+            logger.info(
+                "Sensor health changed for device=%s previous=%s current=%s",
+                payload.device_id,
+                latest.sensor_status,
+                current_health,
+            )
 
     now = datetime.now(UTC)
     record = HardwareTelemetryRecord(
@@ -123,6 +150,7 @@ def record_telemetry(db: Session, payload: TelemetryRequest) -> TelemetryAck:
         timestamp_ms=payload.timestamp_ms,
         firmware_version=payload.firmware_version,
         uptime_s=payload.uptime_s,
+        wifi_rssi_dbm=payload.wifi_rssi_dbm,
         accelerometer=payload.accelerometer.model_dump(),
         gyroscope=payload.gyroscope.model_dump(),
         magnetic_field=payload.magnetic_field.model_dump(),
@@ -220,7 +248,16 @@ def create_command(
     db.add(record)
     db.commit()
     db.refresh(record)
-    return _to_command_out(record)
+    command_out = _to_command_out(record)
+    logger.info(
+        "Hardware command created device=%s command_id=%s command=%s risk=%s source=%s",
+        command_out.device_id,
+        command_out.command_id,
+        command_out.command.value,
+        command_out.risk_tier.value,
+        command_out.source,
+    )
+    return command_out
 
 
 def dispatch_for_fusion_result(db: Session, result: CommandRequest) -> CommandOut:
@@ -243,6 +280,11 @@ def ack_command(db: Session, request: CommandAckRequest) -> CommandOut | None:
         record.acked_at = datetime.now(UTC)
         db.commit()
         db.refresh(record)
+        logger.info(
+            "Hardware command acknowledged device=%s command_id=%s",
+            request.device_id,
+            request.command_id,
+        )
     return _to_command_out(record)
 
 
@@ -277,14 +319,18 @@ def get_packet_loss_stats(
     """
     cutoff = datetime.now(UTC) - timedelta(seconds=window_s)
 
-    records = db.execute(
-        select(HardwareTelemetryRecord)
-        .where(
-            HardwareTelemetryRecord.device_id == device_id,
-            HardwareTelemetryRecord.received_at >= cutoff,
+    records = (
+        db.execute(
+            select(HardwareTelemetryRecord)
+            .where(
+                HardwareTelemetryRecord.device_id == device_id,
+                HardwareTelemetryRecord.received_at >= cutoff,
+            )
+            .order_by(HardwareTelemetryRecord.sequence.asc())
         )
-        .order_by(HardwareTelemetryRecord.sequence.asc())
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
 
     last_seen_record = db.execute(
         select(HardwareTelemetryRecord)
@@ -316,7 +362,7 @@ def get_packet_loss_stats(
             packets_sent=0,
             packets_received=0,
             packets_lost=0,
-            packet_loss_pct=0.0,
+            packet_loss_pct=100.0 if not is_connected else 0.0,
             min_sequence=None,
             max_sequence=None,
             is_connected=is_connected,
@@ -369,9 +415,8 @@ def get_packet_loss_history(
 ) -> list[PacketLossHistoryPoint]:
     """Return a time-bucketed packet-loss history for the live graph.
 
-    Received telemetry and communication-test suppressed packets are both
-    treated as packet attempts. Suppressed packets are genuine sent-but-
-    not-received packets and therefore contribute to packet loss.
+    Each bucket covers ``bucket_s`` seconds.  Within each bucket the same
+    sequence-gap logic as ``get_packet_loss_stats`` is applied.
     """
     import math
 
@@ -379,61 +424,41 @@ def get_packet_loss_history(
     start = now - timedelta(seconds=window_s)
     num_buckets = max(1, int(math.ceil(window_s / bucket_s)))
 
-    records = db.execute(
-        select(HardwareTelemetryRecord)
-        .where(
-            HardwareTelemetryRecord.device_id == device_id,
-            HardwareTelemetryRecord.received_at >= start,
-        )
-        .order_by(HardwareTelemetryRecord.received_at.asc())
-    ).scalars().all()
-
+    # TEST MODE drops participate in their bucket exactly like received
+    # records participate via sequence gaps (see get_packet_loss_stats).
     drops = comm_test.drops_in_window(device_id, start)
 
     history: list[PacketLossHistoryPoint] = []
 
     for i in range(num_buckets):
         bucket_start = start + timedelta(seconds=i * bucket_s)
+        bucket_end = bucket_start + timedelta(seconds=bucket_s)
 
-        if i == num_buckets - 1:
-            bucket_end = now + timedelta(microseconds=1)
-        else:
-            bucket_end = start + timedelta(seconds=(i + 1) * bucket_s)
+        records = (
+            db.execute(
+                select(HardwareTelemetryRecord)
+                .where(
+                    HardwareTelemetryRecord.device_id == device_id,
+                    HardwareTelemetryRecord.received_at >= bucket_start,
+                    HardwareTelemetryRecord.received_at < bucket_end,
+                )
+                .order_by(HardwareTelemetryRecord.sequence.asc())
+            )
+            .scalars()
+            .all()
+        )
 
-        bucket_records = [
-            record
-            for record in records
-            if bucket_start <= _as_utc_aware(record.received_at) < bucket_end
-        ]
-
-        bucket_drops = [
-            drop
-            for drop in drops
-            if bucket_start <= _as_utc_aware(drop.dropped_at) < bucket_end
-        ]
-
-        received_seqs = {record.sequence for record in bucket_records}
-        dropped_seqs = {drop.sequence for drop in bucket_drops}
-
+        received_seqs = {r.sequence for r in records}
+        dropped_seqs: set[int] = {
+            d.sequence for d in drops if _drop_in_bucket(d, bucket_start, bucket_end)
+        }
         observed_seqs = received_seqs | dropped_seqs
 
         if not observed_seqs:
-            history.append(
-                PacketLossHistoryPoint(
-                    timestamp=bucket_end,
-                    packet_loss_pct=0.0,
-                    packets_sent=0,
-                    packets_received=0,
-                    packets_lost=0,
-                )
-            )
             continue
 
-        packets_sent, packets_received, packets_lost, packet_loss_pct = (
-            _gap_stats_from_sequences(
-                received_seqs,
-                observed_seqs,
-            )
+        packets_sent, packets_received, packets_lost, packet_loss_pct = _gap_stats_from_sequences(
+            received_seqs, observed_seqs
         )
 
         history.append(
@@ -449,10 +474,5 @@ def get_packet_loss_history(
     return history
 
 
-def _drop_in_bucket(
-    drop: DroppedPacket,
-    bucket_start: datetime,
-    bucket_end: datetime,
-) -> bool:
-    dropped_at = _as_utc_aware(drop.dropped_at)
-    return bucket_start <= dropped_at < bucket_end
+def _drop_in_bucket(drop: DroppedPacket, bucket_start: datetime, bucket_end: datetime) -> bool:
+    return bucket_start <= drop.dropped_at < bucket_end

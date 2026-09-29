@@ -201,9 +201,7 @@ export function classifyKp(kpIndex: number): {
     KP_CLASSES[KP_CLASSES.length - 1]!
 
   const bandText =
-    kpClass.max === null
-      ? `Kp ≥ ${kpClass.min}`
-      : `${kpClass.min} ≤ Kp < ${kpClass.max}`
+    kpClass.max === null ? `Kp ≥ ${kpClass.min}` : `${kpClass.min} ≤ Kp < ${kpClass.max}`
 
   return {
     kpClass,
@@ -233,7 +231,11 @@ export interface LiveCommunicationInput {
 
 export interface LiveCommunicationClassification {
   label: 'HEALTHY' | 'DEGRADED' | 'CRITICAL' | 'LINK LOST'
-  evidence: ClassificationEvidence & { packetsSent: number; packetsReceived: number; packetsLost: number }
+  evidence: ClassificationEvidence & {
+    packetsSent: number
+    packetsReceived: number
+    packetsLost: number
+  }
 }
 
 const COMM_SOURCE =

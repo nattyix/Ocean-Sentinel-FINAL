@@ -2,8 +2,9 @@ import { Suspense, lazy } from 'react'
 import { Routes, Route } from 'react-router-dom'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Loading } from '@/components/ui/Loading'
+import { LandingPage } from '@/pages/LandingPage'
 import { DashboardPage } from '@/pages/DashboardPage'
-import { PlaceholderPage } from '@/pages/PlaceholderPage'
+import { StationsPage } from '@/pages/stations/StationsPage'
 import { WaveDashboardPage } from '@/pages/WaveDashboardPage'
 import { GeomagneticDashboardPage } from '@/pages/GeomagneticDashboardPage'
 import { CommunicationDashboardPage } from '@/pages/CommunicationDashboardPage'
@@ -16,6 +17,7 @@ import { ComputerVisionAIPage } from '@/pages/ai/ComputerVisionAIPage'
 import { AIPerformanceDashboardPage } from '@/pages/ai/AIPerformanceDashboardPage'
 import { FusionDashboardPage } from '@/pages/fusion/FusionDashboardPage'
 import { HardwarePage } from '@/pages/hardware/HardwarePage'
+import { SentinelLogPage } from '@/pages/SentinelLogPage'
 
 // Lazy-loaded: Mission Control pulls in Leaflet (~150kB), the heaviest
 // single addition in Sprint 5. Code-splitting it out keeps the initial
@@ -29,9 +31,13 @@ const MissionControlPage = lazy(() =>
 
 export function App() {
   return (
-    <AppLayout>
-      <Routes>
-        <Route path="/" element={<DashboardPage />} />
+    <Routes>
+      {/* Landing page — full-screen, no sidebar/top bar */}
+      <Route path="/" element={<LandingPage />} />
+
+      {/* Operational routes — inside the app shell */}
+      <Route element={<AppLayout />}>
+        <Route path="/watch" element={<DashboardPage />} />
         <Route
           path="/mission-control"
           element={
@@ -40,9 +46,9 @@ export function App() {
             </Suspense>
           }
         />
-        <Route path="/stations" element={<PlaceholderPage title="Stations" />} />
-        <Route path="/sentinel-log" element={<PlaceholderPage title="Sentinel Log" />} />
-        <Route path="/model-insights" element={<PlaceholderPage title="Model Insights" />} />
+        <Route path="/stations" element={<StationsPage />} />
+        <Route path="/sentinel-log" element={<SentinelLogPage />} />
+        <Route path="/model-insights" element={<AIPerformanceDashboardPage />} />
         <Route path="/data/wave" element={<WaveDashboardPage />} />
         <Route path="/data/geomagnetic" element={<GeomagneticDashboardPage />} />
         <Route path="/data/communication" element={<CommunicationDashboardPage />} />
@@ -55,7 +61,7 @@ export function App() {
         <Route path="/ai/performance" element={<AIPerformanceDashboardPage />} />
         <Route path="/fusion" element={<FusionDashboardPage />} />
         <Route path="/hardware" element={<HardwarePage />} />
-      </Routes>
-    </AppLayout>
+      </Route>
+    </Routes>
   )
 }

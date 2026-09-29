@@ -83,3 +83,6 @@ hardware/esp32/firmware/config.h
 # Logs
 *.log
 
+
+# ESP32 Wi-Fi credential backups (config.h pattern does not match these)
+hardware/esp32/firmware/config.h.*

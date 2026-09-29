@@ -77,6 +77,7 @@ class TelemetryRequest(BaseModel):
     timestamp_ms: int = Field(ge=0, description="ESP32 millis() at capture time")
     firmware_version: str = Field(default="0.0.0", max_length=32)
     uptime_s: int = Field(ge=0)
+    wifi_rssi_dbm: int | None = Field(default=None, ge=-127, le=0)
     accelerometer: Vector3
     gyroscope: Vector3
     magnetic_field: Vector3
@@ -94,6 +95,9 @@ class TelemetryOut(BaseModel):
     sequence: int
     firmware_version: str = Field(serialization_alias="firmwareVersion")
     uptime_s: int = Field(serialization_alias="uptimeS")
+    wifi_rssi_dbm: int | None = Field(
+        default=None, ge=-127, le=0, serialization_alias="wifiRssiDbm"
+    )
     accelerometer: Vector3
     gyroscope: Vector3
     magnetic_field: Vector3 = Field(serialization_alias="magneticField")

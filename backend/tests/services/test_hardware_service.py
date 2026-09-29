@@ -27,6 +27,7 @@ def _telemetry(device_id: str = "esp32-001", sequence: int = 1) -> TelemetryRequ
         timestamp_ms=10_000,
         firmware_version="1.0.0",
         uptime_s=42,
+        wifi_rssi_dbm=-63,
         accelerometer=Vector3(x=0.1, y=-0.2, z=9.81),
         gyroscope=Vector3(x=0.5, y=0.0, z=-0.3),
         magnetic_field=Vector3(x=48.2, y=1.1, z=-12.4),
@@ -47,6 +48,7 @@ def test_record_telemetry_and_duplicate_dedup(db_session: Session) -> None:
 
     rows = db_session.query(HardwareTelemetryRecord).all()
     assert len(rows) == 1
+    assert rows[0].wifi_rssi_dbm == -63
 
 
 def test_duplicate_only_counts_same_sequence(db_session: Session) -> None:

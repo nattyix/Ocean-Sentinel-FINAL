@@ -10,7 +10,7 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { to: '/', label: 'The Watch', icon: '◎' },
+  { to: '/watch', label: 'The Watch', icon: '◎' },
   { to: '/mission-control', label: 'Mission Control', icon: '🛰' },
   { to: '/fusion', label: 'Fusion Intelligence', icon: '⬢' },
   { to: '/hardware', label: 'Vessel Telemetry', icon: '◉' },
