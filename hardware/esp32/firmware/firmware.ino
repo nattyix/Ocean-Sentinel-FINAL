@@ -71,8 +71,8 @@ bool mpuBegin() {
 }
 
 bool mpuRead(MpuReading& out) {
+  out = {};
   if (!mpuOk) {
-    out = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
     return false;
   }
   uint8_t buf[14];
@@ -112,11 +112,12 @@ float magScaleUt = 1.0f;  // uT per LSB
 
 bool magBegin() {
   // QMC5883L at 0x0D (most cheap "HMC5883L" breakouts are actually this).
-  if (i2cWriteByte(MAG_QMC_ADDR, 0x09, 0x01)) {  // mode: continuous
-    if (i2cWriteByte(MAG_QMC_ADDR, 0x0A, 0x01)) {  // control: OSR512, 50Hz, 8G
+  // Control 1: OSR512, 8G, 50 Hz, continuous mode. Control 2 remains default.
+  if (i2cWriteByte(MAG_QMC_ADDR, 0x09, 0x15)) {
+    if (i2cWriteByte(MAG_QMC_ADDR, 0x0B, 0x01)) {  // set/reset period
       magAddr = MAG_QMC_ADDR;
       magDataReg = 0x00;
-      magScaleUt = 0.488f;  // datasheet sensitivity at 8G range
+      magScaleUt = 100.0f / 3000.0f;  // 3000 LSB/gauss at 8G -> uT
       magModel = "QMC5883L";
       magOk = true;
       return true;
@@ -139,21 +140,18 @@ bool magBegin() {
 }
 
 bool magRead(MagReading& out) {
+  out = {};
   if (!magOk) {
-    out = {0.0f, 0.0f, 0.0f};
     return false;
   }
   uint8_t buf[6];
   if (i2cReadBytes(magAddr, magDataReg, buf, 6) != 6) return false;
-  // Data register order is X, Z, Y for both supported ICs.
-  // Endianness DIFFERS: HMC5883L is big-endian (MSB first); the QMC5883L is
-  // little-endian (LSB first). Reading a QMC with HMC byte order yields
-  // byte-swapped garbage (random sign flips, wild heading jumps).
+  // QMC data is little-endian X/Y/Z; HMC data is big-endian X/Z/Y.
   int16_t x, y, z;
   if (magAddr == MAG_QMC_ADDR) {
     x = (int16_t)((uint16_t)(buf[1] << 8) | buf[0]);
-    z = (int16_t)((uint16_t)(buf[3] << 8) | buf[2]);
-    y = (int16_t)((uint16_t)(buf[5] << 8) | buf[4]);
+    y = (int16_t)((uint16_t)(buf[3] << 8) | buf[2]);
+    z = (int16_t)((uint16_t)(buf[5] << 8) | buf[4]);
   } else {
     x = (int16_t)((uint16_t)(buf[0] << 8) | buf[1]);
     z = (int16_t)((uint16_t)(buf[2] << 8) | buf[3]);
@@ -225,16 +223,16 @@ void renderAlertState() {
   }
 }
 
-void applyCommand(String command) {
+void applyCommand(String command, String riskTier) {
   if (command == "WARNING") {
     alertLevel = ALERT_WARNING;
-    Serial.println("[LED] MODERATE -> YELLOW BLINK");
+    Serial.println("LED ALERT: MODERATE");
   } else if (command == "CRITICAL") {
     alertLevel = ALERT_CRITICAL;
-    Serial.println("[LED] CRITICAL -> RED BLINK + BUZZER ON");
+    Serial.printf("LED ALERT: %s\n", riskTier == "HIGH" ? "HIGH" : "CRITICAL");
   } else {  // SAFE and anything unknown: safe default
     alertLevel = ALERT_SAFE;
-    Serial.println("[LED] SAFE -> GREEN ON");
+    Serial.println("LED ALERT: NORMAL");
   }
   // Reset the blink phase so a new command starts clean and the previous
   // LED/buzzer state is cleared immediately.
@@ -263,7 +261,7 @@ void runAlertBlink(unsigned long now) {
 // board. Watch the serial output and the physical hardware.
 // ---------------------------------------------------------------------------
 
-#define ACTUATOR_SELFTEST_ENABLED 1
+#define ACTUATOR_SELFTEST_ENABLED 0
 
 void runActuatorSelfTest() {
 #if ACTUATOR_SELFTEST_ENABLED
@@ -318,12 +316,35 @@ unsigned long sequence = 0;          // increments every telemetry interval, Wi-
 unsigned long totalSent = 0;         // total telemetry intervals elapsed
 unsigned long lastAppliedCommandId = 0;
 String appliedCommand = "";
+String appliedRiskTier = "";
+unsigned long pendingAckCommandId = 0;
+
+const unsigned long BACKEND_LINK_LOSS_MS = 10000;
+unsigned long backendFailureSinceMs = 0;
+bool backendPollRequired = true;
+bool linkLost = true;
+
+void noteBackendResult(bool ok) {
+  if (ok) {
+    backendFailureSinceMs = 0;
+    return;
+  }
+  if (WiFi.status() != WL_CONNECTED) return;
+  unsigned long now = millis();
+  if (backendFailureSinceMs == 0) backendFailureSinceMs = now;
+  if (!linkLost && now - backendFailureSinceMs >= BACKEND_LINK_LOSS_MS) {
+    linkLost = true;
+    backendPollRequired = true;
+    setActuators(false, false, false, false);
+    Serial.println("[http] backend unavailable; actuators forced safe");
+  }
+}
 
 /** Read sensors, build JSON payload, and POST to the backend.
  *  Returns true on HTTP success. */
 bool postTelemetry(unsigned long seq) {
-  MpuReading mpu;
-  MagReading mag;
+  MpuReading mpu = {};
+  MagReading mag = {};
   bool mpuReadOk = mpuRead(mpu);
   bool magReadOk = magRead(mag);
 
@@ -335,6 +356,7 @@ bool postTelemetry(unsigned long seq) {
   doc["uptime_s"] = millis() / 1000UL;
   doc["device_status"] = "online";
   doc["total_sent"] = totalSent;
+  doc["wifi_rssi_dbm"] = WiFi.RSSI();
 
   doc["accelerometer"]["x"] = round(mpu.accelXMs2 * 100.0) / 100.0;
   doc["accelerometer"]["y"] = round(mpu.accelYMs2 * 100.0) / 100.0;
@@ -350,6 +372,11 @@ bool postTelemetry(unsigned long seq) {
   doc["sensor_status"]["magnetometer"] = magReadOk ? "ok" : "unavailable";
   doc["sensor_status"]["magnetometer_model"] = magModel;
 
+  if (doc.overflowed()) {
+    Serial.println("[telemetry] JSON document overflow; packet not sent");
+    return false;
+  }
+
   String payload;
   serializeJson(doc, payload);
 
@@ -361,6 +388,34 @@ bool postTelemetry(unsigned long seq) {
   int code = http.POST(payload);
   bool ok = (code == 201 || code == 200);
   http.end();
+  noteBackendResult(ok);
+  return ok;
+}
+
+bool retryPendingAck() {
+  if (pendingAckCommandId == 0) return true;
+
+  StaticJsonDocument<128> ack;
+  ack["device_id"] = DEVICE_ID;
+  ack["command_id"] = pendingAckCommandId;
+  String payload;
+  serializeJson(ack, payload);
+
+  HTTPClient http;
+  http.setConnectTimeout(3000);
+  http.setTimeout(5000);
+  http.begin(backendBase() + "/hardware/command/ack");
+  http.addHeader("Content-Type", "application/json");
+  int code = http.POST(payload);
+  http.end();
+  bool ok = (code == 200 || code == 201);
+  noteBackendResult(ok);
+  if (ok) {
+    Serial.printf("[ack] confirmed command %lu\n", pendingAckCommandId);
+    pendingAckCommandId = 0;
+  } else {
+    Serial.printf("[ack] command %lu failed (HTTP %d); retrying\n", pendingAckCommandId, code);
+  }
   return ok;
 }
 
@@ -372,6 +427,8 @@ bool pollCommand() {
   int code = http.GET();
   if (code != 200) {
     http.end();
+    noteBackendResult(false);
+    Serial.printf("[http] command poll failed (HTTP %d)\n", code);
     return false;
   }
   String body = http.getString();
@@ -379,39 +436,41 @@ bool pollCommand() {
 
   StaticJsonDocument<768> doc;
   DeserializationError err = deserializeJson(doc, body);
-  if (err) return false;
+  if (err) {
+    noteBackendResult(false);
+    Serial.printf("[http] command JSON invalid: %s\n", err.c_str());
+    return false;
+  }
+
+  noteBackendResult(true);
+  if (backendPollRequired) {
+    backendPollRequired = false;
+    linkLost = false;
+    Serial.println("[http] command poll restored; alert outputs enabled");
+    if (!appliedCommand.isEmpty()) applyCommand(appliedCommand, appliedRiskTier);
+  }
 
   unsigned long commandId = doc["commandId"] | 0UL;
   const char* command = doc["command"] | "";
-  if (commandId == 0 || commandId == lastAppliedCommandId) return true;  // nothing new
+  const char* riskTier = doc["riskTier"] | "";
+  if (commandId == 0 || commandId == lastAppliedCommandId) {
+    retryPendingAck();
+    return true;
+  }
 
-  applyCommand(command);
+  applyCommand(command, riskTier);
   lastAppliedCommandId = commandId;
   appliedCommand = command;
+  appliedRiskTier = riskTier;
+  pendingAckCommandId = commandId;
   Serial.printf("[cmd] applied %lu: %s\n", commandId, command);
-
-  // Acknowledge so the backend can record when the command was applied.
-  StaticJsonDocument<128> ack;
-  ack["device_id"] = DEVICE_ID;
-  ack["command_id"] = commandId;
-  String ackPayload;
-  serializeJson(ack, ackPayload);
-
-  HTTPClient ackHttp;
-  ackHttp.setConnectTimeout(3000);
-  ackHttp.setTimeout(5000);
-  ackHttp.begin(backendBase() + "/hardware/command/ack");
-  ackHttp.addHeader("Content-Type", "application/json");
-  ackHttp.POST(ackPayload);
-  ackHttp.end();
+  retryPendingAck();
   return true;
 }
 
 // ---------------------------------------------------------------------------
 // Wi-Fi handling + connection-loss safety.
 // ---------------------------------------------------------------------------
-
-bool linkLost = false;
 
 bool connectWifi() {
   WiFi.mode(WIFI_STA);
@@ -425,7 +484,6 @@ bool connectWifi() {
   }
   if (WiFi.status() == WL_CONNECTED) {
     Serial.printf("\n[wifi] connected, IP %s\n", WiFi.localIP().toString().c_str());
-    linkLost = false;
     return true;
   }
   Serial.println("\n[wifi] FAILED — will keep retrying in loop()");
@@ -434,16 +492,12 @@ bool connectWifi() {
 
 void handleWifi() {
   if (WiFi.status() == WL_CONNECTED) {
-    if (linkLost) {
-      Serial.println("[wifi] reconnected");
-      linkLost = false;
-      // Re-apply the last known command so LEDs match reality again.
-      if (!appliedCommand.isEmpty()) applyCommand(appliedCommand);
-    }
     return;
   }
   if (!linkLost) {
     linkLost = true;
+    backendPollRequired = true;
+    backendFailureSinceMs = 0;
     // Connection loss safety: never leave the buzzer running without a live
     // risk link, and blink yellow to indicate "link lost".
     setActuators(false, false, false, false);
@@ -512,6 +566,8 @@ void setup() {
   setActuators(false, false, false, false);  // safe default on boot
 
   runActuatorSelfTest();  // TEMPORARY diagnostic — see ACTUATOR_SELFTEST_ENABLED
+  applyCommand("SAFE", "SAFE");
+  setActuators(false, false, false, false);  // wait for a successful backend poll
 
   mpuOk = mpuBegin();
   Serial.printf("[mpu] %s\n", mpuOk ? "MPU-6050 OK" : "MPU-6050 unavailable");
@@ -527,9 +583,9 @@ void loop() {
 
   handleWifi();
   runLinkLostBlink(now);
-  if (linkLost) {
+  if (WiFi.status() != WL_CONNECTED) {
     attemptReconnect();
-  } else {
+  } else if (!linkLost) {
     runAlertBlink(now);
   }
 

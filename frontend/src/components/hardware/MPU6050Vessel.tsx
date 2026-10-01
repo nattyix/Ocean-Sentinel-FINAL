@@ -1,55 +1,29 @@
 import { useRef, useEffect, useState } from 'react'
 import type { Vector3 } from '@/types/hardware'
 
+/**
+ * Tilt angle derivation — shared with attitude.ts.
+ * Maps accelerometer axis + gravity to a tilt angle in degrees.
+ */
 function tiltAngle(accel: number, other: number): number {
   return (Math.atan2(accel, Math.abs(other) + 9.80665) * 180) / Math.PI
 }
 
+/**
+ * Exponential smoothing (lerp toward target).
+ * Only runs when accelerometer data arrives (poll-driven), NOT on a timer.
+ */
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t
-}
-
-/* ── decorative bob state (purely visual, NOT sensor) ── */
-interface BobState {
-  vertical: number
-  decorativeRoll: number
-}
-
-function useDecorativeBob(): BobState {
-  const [bob, setBob] = useState<BobState>({ vertical: 0, decorativeRoll: 0 })
-  const rafRef = useRef(0)
-  const tRef = useRef(0)
-
-  useEffect(() => {
-    let active = true
-    const loop = () => {
-      if (!active) return
-      tRef.current += 0.016
-      const t = tRef.current
-      setBob({
-        vertical: Math.sin(t * 0.8) * 2.2 + Math.sin(t * 1.3) * 0.8,
-        decorativeRoll: Math.sin(t * 0.5) * 0.6 + Math.sin(t * 0.9) * 0.3,
-      })
-      rafRef.current = requestAnimationFrame(loop)
-    }
-    rafRef.current = requestAnimationFrame(loop)
-    return () => {
-      active = false
-      cancelAnimationFrame(rafRef.current)
-    }
-  }, [])
-
-  return bob
 }
 
 /* ── SVG vessel scene ── */
 interface VesselSceneProps {
   roll: number
   pitch: number
-  bob: BobState
 }
 
-function VesselScene({ roll, pitch, bob }: VesselSceneProps) {
+function VesselScene({ roll, pitch }: VesselSceneProps) {
   const w = 600
   const h = 380
   const waterY = 148
@@ -58,8 +32,6 @@ function VesselScene({ roll, pitch, bob }: VesselSceneProps) {
 
   const clampRoll = Math.max(-30, Math.min(30, roll))
   const clampPitch = Math.max(-18, Math.min(18, pitch))
-  const totalRoll = clampRoll + bob.decorativeRoll
-  const totalPitchY = clampPitch * 0.5 + bob.vertical
 
   /* ── wave config ── */
   const bgWaves = [
@@ -163,37 +135,54 @@ function VesselScene({ roll, pitch, bob }: VesselSceneProps) {
         <rect x="0" y="0" width={w} height={waterY + 20} fill="url(#skyGrad)" />
 
         {/* subtle horizon haze */}
-        <rect x="0" y={waterY - 15} width={w} height="20"
-          fill="rgba(12,38,62,0.4)" />
+        <rect x="0" y={waterY - 15} width={w} height="20" fill="rgba(12,38,62,0.4)" />
 
         {/* stars */}
         {[
-          [55, 22], [120, 12], [195, 35], [280, 8], [350, 28], [430, 15],
-          [510, 38], [560, 10], [85, 48], [240, 5], [400, 45], [160, 55],
-          [340, 18], [480, 32], [105, 8], [460, 50], [295, 42],
+          [55, 22],
+          [120, 12],
+          [195, 35],
+          [280, 8],
+          [350, 28],
+          [430, 15],
+          [510, 38],
+          [560, 10],
+          [85, 48],
+          [240, 5],
+          [400, 45],
+          [160, 55],
+          [340, 18],
+          [480, 32],
+          [105, 8],
+          [460, 50],
+          [295, 42],
         ].map(([sx, sy], i) => (
-          <circle key={`s-${i}`} cx={sx} cy={sy}
+          <circle
+            key={`s-${i}`}
+            cx={sx}
+            cy={sy}
             r={i % 4 === 0 ? 1.3 : i % 3 === 0 ? 1 : 0.7}
             fill="white"
-            opacity={0.2 + (i % 5) * 0.1} />
+            opacity={0.2 + (i % 5) * 0.1}
+          />
         ))}
 
         {/* faint distant glow on horizon */}
-        <ellipse cx={w * 0.35} cy={waterY - 5} rx="120" ry="18"
-          fill="rgba(14,165,233,0.04)" />
-        <ellipse cx={w * 0.7} cy={waterY - 3} rx="80" ry="12"
-          fill="rgba(14,165,233,0.03)" />
+        <ellipse cx={w * 0.35} cy={waterY - 5} rx="120" ry="18" fill="rgba(14,165,233,0.04)" />
+        <ellipse cx={w * 0.7} cy={waterY - 3} rx="80" ry="12" fill="rgba(14,165,233,0.03)" />
 
         {/* ── Water body ── */}
         <rect x="0" y={waterY} width={w} height={h - waterY} fill="url(#waterDeep)" />
 
         {/* ── Background waves ── */}
         {bgWaves.map((wl, i) => (
-          <polygon key={`bgw-${i}`}
+          <polygon
+            key={`bgw-${i}`}
             points={wavePts(wl.baseY, wl.amp, wl.freq, i * 42)}
             fill={`rgba(${wl.color},${wl.opacity})`}
             className="animate-wave"
-            style={{ animationDuration: `${wl.speed}s`, animationDelay: `${i * -2.2}s` }} />
+            style={{ animationDuration: `${wl.speed}s`, animationDelay: `${i * -2.2}s` }}
+          />
         ))}
 
         {/* wave highlights — thin bright crests */}
@@ -201,127 +190,229 @@ function VesselScene({ roll, pitch, bob }: VesselSceneProps) {
           const pts: string[] = []
           const pw = w * 2.4
           for (let x = -w * 0.7; x <= pw - w * 0.7; x += 10) {
-            const y = wy + Math.sin(((x + i * 50) / (w / (2 + i * 0.5))) * Math.PI * 2) * (3 - i * 0.5)
+            const y =
+              wy + Math.sin(((x + i * 50) / (w / (2 + i * 0.5))) * Math.PI * 2) * (3 - i * 0.5)
             pts.push(`${x},${y.toFixed(1)}`)
           }
           return (
-            <polyline key={`wh-${i}`}
+            <polyline
+              key={`wh-${i}`}
               points={pts.join(' ')}
               fill="none"
               stroke={`rgba(140,200,240,${0.08 - i * 0.02})`}
               strokeWidth="1.2"
               className="animate-wave"
-              style={{ animationDuration: `${10 + i * 3}s`, animationDelay: `${i * -1.5}s` }} />
+              style={{ animationDuration: `${10 + i * 3}s`, animationDelay: `${i * -1.5}s` }}
+            />
           )
         })}
 
         {/* ── SHIP GROUP ── */}
-        <g filter="url(#shipShadow)"
-          transform={`translate(${shipX}, ${shipY + totalPitchY}) rotate(${totalRoll})`}>
-
+        <g
+          filter="url(#shipShadow)"
+          transform={`translate(${shipX}, ${shipY + clampPitch * 0.5}) rotate(${clampRoll})`}
+        >
           {/* hull reflection in water */}
           <g transform="scale(1,-1) translate(0,-56)" opacity="0.12">
-            <path d="M-100,10 L-90,28 Q0,38 90,28 L100,10 Z"
-              fill="#94a3b8" />
-            <path d="M-108,-2 L-100,10 L100,10 L108,-2 L100,-8 Q0,-10 -100,-8 Z"
-              fill="#94a3b8" />
+            <path d="M-100,10 L-90,28 Q0,38 90,28 L100,10 Z" fill="#94a3b8" />
+            <path d="M-108,-2 L-100,10 L100,10 L108,-2 L100,-8 Q0,-10 -100,-8 Z" fill="#94a3b8" />
           </g>
 
           {/* shadow on water */}
           <ellipse cx="0" cy="32" rx="115" ry="12" fill="rgba(0,0,0,0.22)" />
 
           {/* Hull — below waterline */}
-          <path d="M-100,10 L-90,28 Q0,38 90,28 L100,10 Z"
-            fill="url(#hullBelow)" stroke="#283548" strokeWidth="0.5" />
+          <path
+            d="M-100,10 L-90,28 Q0,38 90,28 L100,10 Z"
+            fill="url(#hullBelow)"
+            stroke="#283548"
+            strokeWidth="0.5"
+          />
 
           {/* Hull — above waterline */}
-          <path d="M-108,-2 L-100,10 L100,10 L108,-2 L100,-8 Q0,-10 -100,-8 Z"
-            fill="url(#hullAbove)" stroke="#94a3b8" strokeWidth="0.8" />
+          <path
+            d="M-108,-2 L-100,10 L100,10 L108,-2 L100,-8 Q0,-10 -100,-8 Z"
+            fill="url(#hullAbove)"
+            stroke="#94a3b8"
+            strokeWidth="0.8"
+          />
 
           {/* hull highlight streak */}
-          <path d="M-104,-5 Q0,-8 104,-5"
-            fill="none" stroke="rgba(255,255,255,0.15)" strokeWidth="0.8" />
+          <path
+            d="M-104,-5 Q0,-8 104,-5"
+            fill="none"
+            stroke="rgba(255,255,255,0.15)"
+            strokeWidth="0.8"
+          />
 
           {/* waterline accent */}
-          <path d="M-106,-1 L-98,10 Q0,18 98,10 L106,-1"
-            fill="none" stroke="#0ea5e9" strokeWidth="1.2" opacity="0.35" />
+          <path
+            d="M-106,-1 L-98,10 Q0,18 98,10 L106,-1"
+            fill="none"
+            stroke="#0ea5e9"
+            strokeWidth="1.2"
+            opacity="0.35"
+          />
 
           {/* Bow */}
-          <path d="M-108,-2 L-128,-9 L-120,-2 L-108,4 Z"
-            fill="#e8edf2" stroke="#94a3b8" strokeWidth="0.8" />
+          <path
+            d="M-108,-2 L-128,-9 L-120,-2 L-108,4 Z"
+            fill="#e8edf2"
+            stroke="#94a3b8"
+            strokeWidth="0.8"
+          />
 
           {/* Stern */}
-          <path d="M108,-2 L120,-5 Q125,0 120,7 L108,4 Z"
-            fill="#cbd5e1" stroke="#94a3b8" strokeWidth="0.8" />
+          <path
+            d="M108,-2 L120,-5 Q125,0 120,7 L108,4 Z"
+            fill="#cbd5e1"
+            stroke="#94a3b8"
+            strokeWidth="0.8"
+          />
 
           {/* Main deck */}
-          <rect x="-100" y="-10" width="200" height="8" rx="1"
-            fill="#1a2636" stroke="#283548" strokeWidth="0.5" />
+          <rect
+            x="-100"
+            y="-10"
+            width="200"
+            height="8"
+            rx="1"
+            fill="#1a2636"
+            stroke="#283548"
+            strokeWidth="0.5"
+          />
 
           {/* deck surface texture lines */}
           {[-80, -60, -40, -20, 0, 20, 40, 60, 80].map((dx) => (
-            <line key={`dt-${dx}`} x1={dx} y1={-9.5} x2={dx} y2={-2.5}
-              stroke="#22303e" strokeWidth="0.3" />
+            <line
+              key={`dt-${dx}`}
+              x1={dx}
+              y1={-9.5}
+              x2={dx}
+              y2={-2.5}
+              stroke="#22303e"
+              strokeWidth="0.3"
+            />
           ))}
 
           {/* Railing posts */}
           {[-90, -72, -54, -36, -18, 0, 18, 36, 54, 72, 90].map((rx) => (
-            <line key={`rp-${rx}`} x1={rx} y1={-10} x2={rx} y2={-17}
-              stroke="#5a6e82" strokeWidth="0.5" />
+            <line
+              key={`rp-${rx}`}
+              x1={rx}
+              y1={-10}
+              x2={rx}
+              y2={-17}
+              stroke="#5a6e82"
+              strokeWidth="0.5"
+            />
           ))}
-          <line x1={-92} y1={-17} x2={92} y2={-17}
-            stroke="#5a6e82" strokeWidth="0.7" />
+          <line x1={-92} y1={-17} x2={92} y2={-17} stroke="#5a6e82" strokeWidth="0.7" />
 
           {/* ── Lower superstructure ── */}
-          <rect x="-68" y="-27" width="136" height="17" rx="2"
-            fill="url(#upperDeck)" stroke="#b0bec5" strokeWidth="0.5" />
+          <rect
+            x="-68"
+            y="-27"
+            width="136"
+            height="17"
+            rx="2"
+            fill="url(#upperDeck)"
+            stroke="#b0bec5"
+            strokeWidth="0.5"
+          />
 
           {/* lower windows */}
           {[-58, -44, -30, -16, -2, 12, 26, 40, 54].map((wx) => (
             <g key={`lw-${wx}`}>
-              <rect x={wx} y={-24} width="9" height="5.5" rx="1"
-                fill="url(#windowGlow)" opacity="0.9" />
-              <rect x={wx} y={-24} width="9" height="2" rx="1"
-                fill="rgba(180,220,240,0.12)" />
+              <rect
+                x={wx}
+                y={-24}
+                width="9"
+                height="5.5"
+                rx="1"
+                fill="url(#windowGlow)"
+                opacity="0.9"
+              />
+              <rect x={wx} y={-24} width="9" height="2" rx="1" fill="rgba(180,220,240,0.12)" />
             </g>
           ))}
 
           {/* ── Upper bridge ── */}
-          <rect x="-42" y="-46" width="84" height="19" rx="2"
-            fill="url(#bridgeGrad)" stroke="#5a6e82" strokeWidth="0.5" />
+          <rect
+            x="-42"
+            y="-46"
+            width="84"
+            height="19"
+            rx="2"
+            fill="url(#bridgeGrad)"
+            stroke="#5a6e82"
+            strokeWidth="0.5"
+          />
 
           {/* bridge windows — larger, brighter */}
           {[-34, -20, -6, 8, 22].map((wx) => (
             <g key={`bw-${wx}`}>
-              <rect x={wx} y={-43} width="11" height="8" rx="1"
-                fill="url(#bridgeWindow)" opacity="0.95" />
+              <rect
+                x={wx}
+                y={-43}
+                width="11"
+                height="8"
+                rx="1"
+                fill="url(#bridgeWindow)"
+                opacity="0.95"
+              />
               {/* glass highlight */}
-              <rect x={wx + 1} y={-42.5} width="4" height="2.5" rx="0.5"
-                fill="rgba(180,230,255,0.15)" />
+              <rect
+                x={wx + 1}
+                y={-42.5}
+                width="4"
+                height="2.5"
+                rx="0.5"
+                fill="rgba(180,230,255,0.15)"
+              />
             </g>
           ))}
 
           {/* bridge window glow (blurred behind) */}
-          <rect x="-36" y={-42} width="72" height="6" rx="2"
-            fill="rgba(30,138,173,0.08)" filter="url(#windowBlur)" />
+          <rect
+            x="-36"
+            y={-42}
+            width="72"
+            height="6"
+            rx="2"
+            fill="rgba(30,138,173,0.08)"
+            filter="url(#windowBlur)"
+          />
 
           {/* upper railing */}
           {[-38, -22, -6, 10, 26, 38].map((rx) => (
-            <line key={`ur-${rx}`} x1={rx} y1={-46} x2={rx} y2={-50}
-              stroke="#8a9aaa" strokeWidth="0.4" />
+            <line
+              key={`ur-${rx}`}
+              x1={rx}
+              y1={-46}
+              x2={rx}
+              y2={-50}
+              stroke="#8a9aaa"
+              strokeWidth="0.4"
+            />
           ))}
-          <line x1={-39} y1={-50} x2={39} y2={-50}
-            stroke="#8a9aaa" strokeWidth="0.6" />
+          <line x1={-39} y1={-50} x2={39} y2={-50} stroke="#8a9aaa" strokeWidth="0.6" />
 
           {/* ── Mast ── */}
           <line x1="0" y1={-50} x2="0" y2={-82} stroke="#8a9aaa" strokeWidth="1.8" />
           <ellipse cx="0" cy={-50} rx="5" ry="2" fill="#5a6e82" />
 
           {/* radar dome */}
-          <ellipse cx="0" cy={-82} rx="7" ry="4.5"
-            fill="#e8edf2" stroke="#94a3b8" strokeWidth="0.5" />
-          <ellipse cx="-1" cy={-83.5} rx="3" ry="1.5"
-            fill="rgba(255,255,255,0.1)" />
+          <ellipse
+            cx="0"
+            cy={-82}
+            rx="7"
+            ry="4.5"
+            fill="#e8edf2"
+            stroke="#94a3b8"
+            strokeWidth="0.5"
+          />
+          <ellipse cx="-1" cy={-83.5} rx="3" ry="1.5" fill="rgba(255,255,255,0.1)" />
 
           {/* antenna */}
           <line x1="0" y1={-86.5} x2="0" y2={-96} stroke="#8a9aaa" strokeWidth="1" />
@@ -333,9 +424,25 @@ function VesselScene({ roll, pitch, bob }: VesselSceneProps) {
 
           {/* antenna arrays */}
           <line x1="-32" y1={-27} x2="-38" y2={-40} stroke="#5a6e82" strokeWidth="0.7" />
-          <circle cx="-38" cy={-41} r="1.8" fill="none" stroke="#5eead4" strokeWidth="0.5" opacity="0.5" />
+          <circle
+            cx="-38"
+            cy={-41}
+            r="1.8"
+            fill="none"
+            stroke="#5eead4"
+            strokeWidth="0.5"
+            opacity="0.5"
+          />
           <line x1="32" y1={-27} x2="38" y2={-40} stroke="#5a6e82" strokeWidth="0.7" />
-          <circle cx="38" cy={-41} r="1.8" fill="none" stroke="#5eead4" strokeWidth="0.5" opacity="0.5" />
+          <circle
+            cx="38"
+            cy={-41}
+            r="1.8"
+            fill="none"
+            stroke="#5eead4"
+            strokeWidth="0.5"
+            opacity="0.5"
+          />
 
           {/* ── Navigation lights ── */}
           {/* bow — green */}
@@ -359,10 +466,30 @@ function VesselScene({ roll, pitch, bob }: VesselSceneProps) {
           ))}
 
           {/* labels */}
-          <text x={-88} y={-54} fontSize="6.5" fill="#4a5e73" textAnchor="middle"
-            fontFamily="Inter,sans-serif" fontWeight="500" letterSpacing="0.5">FWD</text>
-          <text x={88} y={-54} fontSize="6.5" fill="#4a5e73" textAnchor="middle"
-            fontFamily="Inter,sans-serif" fontWeight="500" letterSpacing="0.5">AFT</text>
+          <text
+            x={-88}
+            y={-54}
+            fontSize="6.5"
+            fill="#4a5e73"
+            textAnchor="middle"
+            fontFamily="Inter,sans-serif"
+            fontWeight="500"
+            letterSpacing="0.5"
+          >
+            FWD
+          </text>
+          <text
+            x={88}
+            y={-54}
+            fontSize="6.5"
+            fill="#4a5e73"
+            textAnchor="middle"
+            fontFamily="Inter,sans-serif"
+            fontWeight="500"
+            letterSpacing="0.5"
+          >
+            AFT
+          </text>
         </g>
 
         {/* ── Wake lines behind vessel ── */}
@@ -371,45 +498,65 @@ function VesselScene({ roll, pitch, bob }: VesselSceneProps) {
           const spread = 50 + i * 25
           const opacity = 0.12 - i * 0.03
           return (
-            <path key={`wake-${i}`}
+            <path
+              key={`wake-${i}`}
               d={`M${shipX - spread},${wakeY} Q${shipX},${wakeY - 3 + i * 2} ${shipX + spread},${wakeY}`}
-              fill="none" stroke={`rgba(140,200,240,${opacity})`}
+              fill="none"
+              stroke={`rgba(140,200,240,${opacity})`}
               strokeWidth={1.2 - i * 0.3}
               className="animate-wave"
-              style={{ animationDuration: `${6 + i * 2}s` }} />
+              style={{ animationDuration: `${6 + i * 2}s` }}
+            />
           )
         })}
 
         {/* ── Bow wave / displacement ── */}
         <path
           d={`M${shipX - 130},${shipY + 2} Q${shipX - 140},${shipY - 8} ${shipX - 155},${shipY - 4}`}
-          fill="none" stroke="rgba(180,220,250,0.1)" strokeWidth="1.5" />
+          fill="none"
+          stroke="rgba(180,220,250,0.1)"
+          strokeWidth="1.5"
+        />
         <path
           d={`M${shipX - 130},${shipY + 4} Q${shipX - 145},${shipY - 2} ${shipX - 165},${shipY + 2}`}
-          fill="none" stroke="rgba(180,220,250,0.07)" strokeWidth="1" />
+          fill="none"
+          stroke="rgba(180,220,250,0.07)"
+          strokeWidth="1"
+        />
 
         {/* ── Foreground waves ── */}
         {fgWaves.map((fw, i) => (
-          <polygon key={`fgw-${i}`}
+          <polygon
+            key={`fgw-${i}`}
             points={wavePts(fw.baseY, fw.amp, fw.freq, i * 65 + 15)}
             fill={`rgba(${fw.color},${fw.opacity})`}
             className="animate-wave-reverse"
-            style={{ animationDuration: `${fw.speed}s`, animationDelay: `${i * -2.8}s` }} />
+            style={{ animationDuration: `${fw.speed}s`, animationDelay: `${i * -2.8}s` }}
+          />
         ))}
 
         {/* ── Foam / spray ── */}
         {[...Array(14)].map((_, i) => (
-          <circle key={`foam-${i}`}
-            cx={30 + i * 40} cy={waterY + 1 + Math.sin(i * 1.7) * 5}
+          <circle
+            key={`foam-${i}`}
+            cx={30 + i * 40}
+            cy={waterY + 1 + Math.sin(i * 1.7) * 5}
             r={0.6 + (i % 3) * 0.35}
             fill="rgba(160,200,230,0.2)"
             className="animate-foam"
-            style={{ animationDuration: `${2.5 + i * 0.4}s`, animationDelay: `${i * 0.35}s` }} />
+            style={{ animationDuration: `${2.5 + i * 0.4}s`, animationDelay: `${i * 0.35}s` }}
+          />
         ))}
 
         {/* horizon glow line */}
-        <line x1="0" y1={waterY} x2={w} y2={waterY}
-          stroke="rgba(14,165,233,0.06)" strokeWidth="1.5" />
+        <line
+          x1="0"
+          y1={waterY}
+          x2={w}
+          y2={waterY}
+          stroke="rgba(14,165,233,0.06)"
+          strokeWidth="1.5"
+        />
       </g>
     </svg>
   )
@@ -428,7 +575,6 @@ export function MPU6050Vessel({ accelerometer, gyroscope }: MPU6050VesselProps) 
   const [smoothPitch, setSmoothPitch] = useState(0)
 
   const online = accelerometer !== null && gyroscope !== null
-  const bob = useDecorativeBob()
 
   useEffect(() => {
     if (!accelerometer) return
@@ -449,9 +595,7 @@ export function MPU6050Vessel({ accelerometer, gyroscope }: MPU6050VesselProps) 
         <div className="h-[300px] w-full rounded-lg border border-dashed border-abyss-600/60 bg-abyss-900/30 flex flex-col items-center justify-center gap-3">
           <div className="h-2 w-2 rounded-full bg-mist-600" />
           <p className="text-sm text-mist-500">MPU6050 — Physical Sensor Offline</p>
-          <p className="text-[10px] text-mist-600">
-            Waiting for MPU6050 telemetry from ESP32.
-          </p>
+          <p className="text-[10px] text-mist-600">Waiting for MPU6050 telemetry from ESP32.</p>
         </div>
       </div>
     )
@@ -459,9 +603,11 @@ export function MPU6050Vessel({ accelerometer, gyroscope }: MPU6050VesselProps) 
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="relative w-full overflow-hidden rounded-lg border border-abyss-700/40"
-        style={{ minHeight: 320 }}>
-        <VesselScene roll={smoothRoll} pitch={smoothPitch} bob={bob} />
+      <div
+        className="relative w-full overflow-hidden rounded-lg border border-abyss-700/40"
+        style={{ minHeight: 320 }}
+      >
+        <VesselScene roll={smoothRoll} pitch={smoothPitch} />
 
         {/* overlay: roll/pitch */}
         <div className="absolute bottom-3 left-3 flex gap-5 rounded-md bg-abyss-950/75 px-3.5 py-2 backdrop-blur-sm border border-abyss-700/30">

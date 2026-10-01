@@ -4,6 +4,7 @@ import { Card } from '@/components/ui/Card'
 import { ConfidenceBar } from '@/components/ui/ConfidenceBar'
 import { RiskGauge } from '@/components/ui/RiskGauge'
 import { StatusBadge } from '@/components/ui/StatusBadge'
+
 import { NumberField } from '@/components/ui/NumberField'
 import { ScenarioButtons } from '@/components/ui/ScenarioButtons'
 import { Loading } from '@/components/ui/Loading'
@@ -36,26 +37,10 @@ const TREND_ARROW: Record<FusionResult['riskTrend'], string> = {
   worsening: '↑ Worsening',
 }
 
-const MODULE_LABELS: Record<string, string> = {
-  wave: 'Wave',
-  geomagnetic: 'Geomagnetic',
-  communication: 'Communication',
-  cv: 'Computer Vision',
-}
-
-const CONSISTENCY_LABELS: Record<
-  FusionResult['consistency']['consistencyLevel'],
-  string
-> = {
-  HIGH: 'High',
-  MODERATE: 'Moderate',
-  LOW: 'Low',
-  INSUFFICIENT_DATA: 'Insufficient Data',
-}
-
 /**
- * Fusion Intelligence dashboard — combines available AI engine outputs into
- * one maritime risk assessment via weighted confidence fusion.
+ * Fusion Intelligence dashboard — combines all four Sprint 3 engines into one
+ * maritime risk assessment via weighted confidence fusion. See
+ * docs/fusion-engine.md for the strategy justification.
  */
 export function FusionDashboardPage() {
   const [includeWave, setIncludeWave] = useState(true)
@@ -75,8 +60,7 @@ export function FusionDashboardPage() {
 
   const historyQuery = useQuery({
     queryKey: ['fusion-history'],
-    queryFn: () =>
-      apiClient.get<FusionResult[]>('/api/v1/fusion/history', { limit: 10 }),
+    queryFn: () => apiClient.get<FusionResult[]>('/api/v1/fusion/history', { limit: 10 }),
     enabled: !!mutation.data,
   })
 
@@ -108,7 +92,7 @@ export function FusionDashboardPage() {
       <div>
         <h1 className="text-lg font-semibold text-white">Fusion Intelligence</h1>
         <p className="text-sm text-mist-500">
-          Unified maritime risk assessment — weighted confidence fusion across available AI engines
+          Unified maritime risk assessment — weighted confidence fusion across all four AI engines
         </p>
       </div>
 
@@ -131,7 +115,6 @@ export function FusionDashboardPage() {
               />
               Wave module
             </label>
-
             {includeWave && (
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <NumberField
@@ -146,14 +129,12 @@ export function FusionDashboardPage() {
                 />
               </div>
             )}
-
             {includeWave && (
               <ScenarioButtons
                 levels={SCENARIO_LEVELS}
                 onSelect={(level: ScenarioLevel) => setWave(WAVE_SCENARIOS[level])}
               />
             )}
-
             {includeWave && (
               <>
                 <ModuleClassification
@@ -179,7 +160,6 @@ export function FusionDashboardPage() {
               />
               Geomagnetic module
             </label>
-
             {includeGeomagnetic && (
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <NumberField
@@ -190,25 +170,16 @@ export function FusionDashboardPage() {
                 <NumberField
                   label="Intensity (nT)"
                   value={geomagnetic.magnetic_intensity_nt}
-                  onChange={(v) =>
-                    setGeomagnetic((p) => ({
-                      ...p,
-                      magnetic_intensity_nt: v,
-                    }))
-                  }
+                  onChange={(v) => setGeomagnetic((p) => ({ ...p, magnetic_intensity_nt: v }))}
                 />
               </div>
             )}
-
             {includeGeomagnetic && (
               <ScenarioButtons
                 levels={SCENARIO_LEVELS}
-                onSelect={(level: ScenarioLevel) =>
-                  setGeomagnetic(GEOMAGNETIC_SCENARIOS[level])
-                }
+                onSelect={(level: ScenarioLevel) => setGeomagnetic(GEOMAGNETIC_SCENARIOS[level])}
               />
             )}
-
             {includeGeomagnetic && (
               <ModuleClassification
                 moduleLabel="Kp activity"
@@ -227,32 +198,20 @@ export function FusionDashboardPage() {
               />
               Communication module
             </label>
-
             {includeCommunication && (
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <NumberField
                   label="Packet Loss (%)"
                   value={communication.packet_loss_pct}
-                  onChange={(v) =>
-                    setCommunication((p) => ({
-                      ...p,
-                      packet_loss_pct: v,
-                    }))
-                  }
+                  onChange={(v) => setCommunication((p) => ({ ...p, packet_loss_pct: v }))}
                 />
                 <NumberField
                   label="Reliability Score"
                   value={communication.reliability_score}
-                  onChange={(v) =>
-                    setCommunication((p) => ({
-                      ...p,
-                      reliability_score: v,
-                    }))
-                  }
+                  onChange={(v) => setCommunication((p) => ({ ...p, reliability_score: v }))}
                 />
               </div>
             )}
-
             {includeCommunication && (
               <ScenarioButtons
                 levels={SCENARIO_LEVELS}
@@ -261,7 +220,6 @@ export function FusionDashboardPage() {
                 }
               />
             )}
-
             {includeCommunication && (
               <p className="mt-2 rounded-lg border border-abyss-600/40 bg-abyss-900/40 p-2 text-[10px] leading-relaxed text-mist-500">
                 These values feed the fusion engine only. The live communication status is always
@@ -285,82 +243,49 @@ export function FusionDashboardPage() {
           </button>
         </Card>
 
-        {/* Risk gauge */}
+        {/* Risk gauge + timeline */}
         <Card className="flex flex-col items-center xl:col-span-1">
-          <p className="mb-4 self-start text-sm font-medium text-white">
-            Overall Maritime Risk
-          </p>
-
+          <p className="mb-4 self-start text-sm font-medium text-white">Overall Maritime Risk</p>
           {mutation.isPending && <Loading label="Fusing engine outputs" />}
-
           {result && (
             <>
-              <RiskGauge
-                riskScore={result.riskScore}
-                riskTier={result.overallRisk}
-              />
-
+              <RiskGauge riskScore={result.riskScore} riskTier={result.overallRisk} />
               <div className="mt-2 flex flex-col items-center gap-2">
-                <span className="text-xs text-mist-400">
-                  {TREND_ARROW[result.riskTrend]}
-                </span>
-
+                <span className="text-xs text-mist-400">{TREND_ARROW[result.riskTrend]}</span>
                 <div className="w-48">
-                  <ConfidenceBar
-                    value={result.overallConfidence}
-                    label="Overall Confidence"
-                  />
+                  <ConfidenceBar value={result.overallConfidence} label="Overall Confidence" />
                 </div>
               </div>
             </>
           )}
-
           {!result && !mutation.isPending && (
-            <p className="py-10 text-sm text-mist-500">
-              Run a prediction to see the risk gauge.
-            </p>
+            <p className="py-10 text-sm text-mist-500">Run a prediction to see the risk gauge.</p>
           )}
         </Card>
 
         {/* Contribution breakdown */}
         <Card className="xl:col-span-1">
-          <p className="mb-4 text-sm font-medium text-white">
-            Module Contribution
-          </p>
-
+          <p className="mb-4 text-sm font-medium text-white">Module Contribution</p>
           {result ? (
             <div className="flex flex-col gap-3">
               {Object.entries(result.contributingFactors).map(([module, pct]) => (
-                <ConfidenceBar
-                  key={module}
-                  value={pct / 100}
-                  label={MODULE_LABELS[module] ?? module}
-                />
+                <ConfidenceBar key={module} value={pct / 100} label={module} />
               ))}
-
               {result.moduleDetails
                 .filter((m) => !m.available)
                 .map((m) => (
-                  <p
-                    key={m.module}
-                    className="text-xs text-mist-600"
-                  >
-                    {MODULE_LABELS[m.module] ?? m.module}: unavailable
-                    {m.unavailable_reason
-                      ? ` (${m.unavailable_reason})`
-                      : ''}
+                  <p key={m.module} className="text-xs text-mist-600">
+                    {m.module}: unavailable ({m.unavailable_reason})
                   </p>
                 ))}
             </div>
           ) : (
-            <p className="text-sm text-mist-500">
-              No prediction yet.
-            </p>
+            <p className="text-sm text-mist-500">No prediction yet.</p>
           )}
         </Card>
       </div>
 
-      {/* Classification evidence */}
+      {/* Classification evidence — every module's value vs its documented rule band */}
       <Card>
         <ClassificationEvidencePanel
           waveHeightM={includeWave ? wave.wave_height_m : null}
@@ -370,224 +295,39 @@ export function FusionDashboardPage() {
         />
       </Card>
 
-      {/* Live Communication Module */}
+      {/* Live Communication Module — ESP32 → backend packet-loss visualization */}
       <Card>
         <div className="mb-4 flex items-center justify-between">
           <div>
             <div className="flex items-center gap-2.5">
-              <p className="text-sm font-semibold text-white">
-                COMMUNICATION MODULE
-              </p>
+              <p className="text-sm font-semibold text-white">COMMUNICATION MODULE</p>
               <span className="rounded border border-signal-600/30 bg-signal-500/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-widest text-signal-400">
                 LIVE
               </span>
             </div>
-
             <p className="mt-0.5 text-[11px] text-mist-500">
               Real-time communication integrity from the physical ESP32 telemetry stream
             </p>
           </div>
         </div>
-
         <PacketLossVisualization />
       </Card>
 
       {result && (
         <>
-          {/* Cross-modal consistency */}
           <Card>
-            <div className="mb-4 flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-white">
-                  Cross-Modal Consistency
-                </p>
-                <p className="mt-0.5 text-[11px] text-mist-500">
-                  Agreement between the available AI module risk estimates
-                </p>
-              </div>
-
-              <span className="rounded border border-abyss-600/50 bg-abyss-900/60 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-mist-300">
-                {CONSISTENCY_LABELS[result.consistency.consistencyLevel]}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <div className="rounded-lg border border-abyss-600/50 p-3">
-                <p className="text-[10px] uppercase tracking-wide text-mist-600">
-                  Consistency Score
-                </p>
-                <p className="mt-1 text-xl font-semibold text-white">
-                  {Math.round(result.consistency.consistencyScore * 100)}%
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-abyss-600/50 p-3">
-                <p className="text-[10px] uppercase tracking-wide text-mist-600">
-                  Risk Range
-                </p>
-                <p className="mt-1 text-xl font-semibold text-white">
-                  {result.consistency.riskScoreRange.toFixed(2)}
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-abyss-600/50 p-3">
-                <p className="text-[10px] uppercase tracking-wide text-mist-600">
-                  Std. Deviation
-                </p>
-                <p className="mt-1 text-xl font-semibold text-white">
-                  {result.consistency.standardDeviation.toFixed(2)}
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-abyss-600/50 p-3">
-                <p className="text-[10px] uppercase tracking-wide text-mist-600">
-                  Modules
-                </p>
-                <p className="mt-1 text-xl font-semibold text-white">
-                  {result.consistency.availableModules.length}
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
-              <div>
-                <p className="text-[10px] uppercase tracking-wide text-mist-600">
-                  Available Modules
-                </p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {result.consistency.availableModules.length > 0 ? (
-                    result.consistency.availableModules.map((module) => (
-                      <span
-                        key={module}
-                        className="rounded-md border border-abyss-600/50 px-2 py-1 text-[10px] text-mist-300"
-                      >
-                        {MODULE_LABELS[module] ?? module}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="text-xs text-mist-600">
-                      No module risk scores available
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div>
-                <p className="text-[10px] uppercase tracking-wide text-mist-600">
-                  Highest / Lowest Risk
-                </p>
-                <div className="mt-2 flex flex-col gap-1 text-xs text-mist-300">
-                  <span>
-                    Highest:{' '}
-                    <span className="text-white">
-                      {result.consistency.highestRiskModule
-                        ? MODULE_LABELS[result.consistency.highestRiskModule] ??
-                          result.consistency.highestRiskModule
-                        : '—'}
-                    </span>
-                  </span>
-                  <span>
-                    Lowest:{' '}
-                    <span className="text-white">
-                      {result.consistency.lowestRiskModule
-                        ? MODULE_LABELS[result.consistency.lowestRiskModule] ??
-                          result.consistency.lowestRiskModule
-                        : '—'}
-                    </span>
-                  </span>
-                </div>
-              </div>
-
-              <div>
-                <p className="text-[10px] uppercase tracking-wide text-mist-600">
-                  Disagreement
-                </p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {result.consistency.disagreementModules.length > 0 ? (
-                    result.consistency.disagreementModules.map((module) => (
-                      <span
-                        key={module}
-                        className="rounded-md border border-warning-600/30 bg-warning-500/10 px-2 py-1 text-[10px] text-warning-400"
-                      >
-                        {MODULE_LABELS[module] ?? module}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="text-xs text-mist-600">
-                      No significant disagreement
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-4">
-              <p className="mb-2 text-[10px] uppercase tracking-wide text-mist-600">
-                Module Risk Scores
-              </p>
-
-              <div className="flex flex-col gap-2">
-                {result.consistency.availableModules.map((module) => {
-                  const score = result.consistency.riskScores[module]
-
-                  return (
-                    <div
-                      key={module}
-                      className="flex items-center gap-3"
-                    >
-                      <span className="w-28 text-xs text-mist-400">
-                        {MODULE_LABELS[module] ?? module}
-                      </span>
-
-                      <div className="flex-1">
-                        <ConfidenceBar
-                          value={score ?? 0}
-                          label=""
-                        />
-                      </div>
-
-                      <span className="w-10 text-right text-xs text-mist-300">
-                        {score != null
-                          ? Math.round(score * 100)
-                          : '—'}
-                      </span>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-
-            <p className="mt-4 text-[10px] leading-relaxed text-mist-600">
-              Consistency is calculated from the available module risk scores.
-              It describes cross-modal agreement and does not modify the Fusion
-              Engine risk score.
-            </p>
-          </Card>
-
-          {/* Explainability */}
-          <Card>
-            <p className="mb-3 text-sm font-medium text-white">
-              Explainability
-            </p>
-
+            <p className="mb-3 text-sm font-medium text-white">Explainability</p>
             <ul className="flex flex-col gap-1.5">
               {result.reasoning.map((line, i) => (
-                <li
-                  key={i}
-                  className="text-xs text-mist-400"
-                >
+                <li key={i} className="text-xs text-mist-400">
                   {line}
                 </li>
               ))}
             </ul>
           </Card>
 
-          {/* Risk Timeline */}
           <Card>
-            <p className="mb-3 text-sm font-medium text-white">
-              Risk Timeline
-            </p>
-
+            <p className="mb-3 text-sm font-medium text-white">Risk Timeline</p>
             <div className="grid grid-cols-5 gap-3">
               {result.riskTimeline.map((point) => (
                 <div
@@ -597,40 +337,28 @@ export function FusionDashboardPage() {
                   <span className="text-[10px] uppercase tracking-wide text-mist-500">
                     {point.horizon}
                   </span>
-
                   <span className="text-lg font-semibold text-white">
                     {Math.round(point.risk_score * 100)}
                   </span>
-
                   <StatusBadge
-                    passed={
-                      point.risk_tier === 'SAFE' ||
-                      point.risk_tier === 'LOW'
-                    }
+                    passed={point.risk_tier === 'SAFE' || point.risk_tier === 'LOW'}
                     label={point.risk_tier}
                   />
-
                   <span className="text-[10px] text-mist-600">
                     {Math.round(point.confidence * 100)}% conf.
                   </span>
                 </div>
               ))}
             </div>
-
             <p className="mt-3 text-xs text-mist-600">
-              Timeline is a documented heuristic projection (persistence with
-              decaying confidence toward a neutral baseline) — none of the four
-              engines perform trained time-series forecasting yet. See
-              docs/fusion-engine.md.
+              Timeline is a documented heuristic projection (persistence with decaying confidence
+              toward a neutral baseline) — none of the four engines perform trained time-series
+              forecasting yet. See docs/fusion-engine.md.
             </p>
           </Card>
 
-          {/* Recent Fusion Predictions */}
           <Card>
-            <p className="mb-3 text-sm font-medium text-white">
-              Recent Fusion Predictions
-            </p>
-
+            <p className="mb-3 text-sm font-medium text-white">Recent Fusion Predictions</p>
             {historyQuery.data && historyQuery.data.length > 0 ? (
               <table className="w-full text-left text-xs">
                 <thead>
@@ -641,33 +369,19 @@ export function FusionDashboardPage() {
                     <th className="py-1">Trend</th>
                   </tr>
                 </thead>
-
                 <tbody>
                   {historyQuery.data.map((h, i) => (
-                    <tr
-                      key={i}
-                      className="text-mist-400"
-                    >
-                      <td className="py-1 pr-3">
-                        {new Date(h.predictionTimestamp).toISOString()}
-                      </td>
-                      <td className="py-1 pr-3">
-                        {h.overallRisk}
-                      </td>
-                      <td className="py-1 pr-3">
-                        {Math.round(h.overallConfidence * 100)}%
-                      </td>
-                      <td className="py-1">
-                        {h.riskTrend}
-                      </td>
+                    <tr key={i} className="text-mist-400">
+                      <td className="py-1 pr-3">{new Date(h.predictionTimestamp).toISOString()}</td>
+                      <td className="py-1 pr-3">{h.overallRisk}</td>
+                      <td className="py-1 pr-3">{Math.round(h.overallConfidence * 100)}%</td>
+                      <td className="py-1">{h.riskTrend}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             ) : (
-              <p className="text-sm text-mist-500">
-                No history yet.
-              </p>
+              <p className="text-sm text-mist-500">No history yet.</p>
             )}
           </Card>
         </>

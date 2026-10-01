@@ -16,7 +16,7 @@ Ocean Sentinel. See docs/sprint6-hardware.md for the protocol write-up.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -54,7 +54,9 @@ def post_telemetry(payload: TelemetryRequest, db: Session = Depends(get_db)) -> 
     "/telemetry", response_model=list[TelemetryOut], summary="Recent telemetry for a device"
 )
 def get_telemetry(
-    device_id: str, limit: int = 50, db: Session = Depends(get_db)
+    device_id: str,
+    limit: int = Query(default=50, ge=1, le=500),
+    db: Session = Depends(get_db),
 ) -> list[TelemetryOut]:
     return service.get_recent_telemetry(db, device_id, limit=limit)
 
@@ -107,7 +109,9 @@ def ack_command(payload: CommandAckRequest, db: Session = Depends(get_db)) -> Co
 
 @router.get("/commands", response_model=list[CommandOut], summary="Recent command history")
 def command_history(
-    device_id: str, limit: int = 20, db: Session = Depends(get_db)
+    device_id: str,
+    limit: int = Query(default=20, ge=1, le=200),
+    db: Session = Depends(get_db),
 ) -> list[CommandOut]:
     return service.list_command_history(db, device_id, limit=limit)
 
@@ -119,7 +123,7 @@ def command_history(
 )
 def get_packet_loss(
     device_id: str,
-    window: float = 60.0,
+    window: float = Query(default=60.0, ge=1.0, le=3_600.0),
     db: Session = Depends(get_db),
 ) -> PacketLossStats:
     settings = get_settings()
@@ -135,10 +139,14 @@ def get_packet_loss(
 )
 def get_packet_loss_history(
     device_id: str,
-    window: float = 300.0,
-    bucket: float = 10.0,
+    window: float = Query(default=300.0, ge=1.0, le=3_600.0),
+    bucket: float = Query(default=10.0, ge=1.0, le=3_600.0),
     db: Session = Depends(get_db),
 ) -> list[PacketLossHistoryPoint]:
+    if bucket > window:
+        raise HTTPException(status_code=422, detail="bucket must not exceed window")
+    if window / bucket > 600:
+        raise HTTPException(status_code=422, detail="window may contain at most 600 buckets")
     return service.get_packet_loss_history(db, device_id, window_s=window, bucket_s=bucket)
 
 

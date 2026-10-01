@@ -1,8 +1,8 @@
 """Fusion Intelligence Engine endpoints."""
 
 from __future__ import annotations
-import json
 
+import json
 from typing import Any
 
 from fastapi import APIRouter, Depends
@@ -13,9 +13,9 @@ from app.core.exceptions import NotFoundError
 from app.db.session import get_db
 from app.schemas.fusion import FusionPredictRequest, FusionResult
 from app.schemas.hardware import CommandRequest
-from app.services.fusion import alert as alert_service
 from app.services.fusion import history
 from app.services.fusion.orchestrator import run_fusion
+from app.services.fusion.telemetry_features import build_features, load_recent_telemetry
 from app.services.hardware import service as hardware_service
 
 router = APIRouter(prefix="/fusion", tags=["fusion"])
@@ -25,7 +25,9 @@ router = APIRouter(prefix="/fusion", tags=["fusion"])
 def predict_fusion(request: FusionPredictRequest, db: Session = Depends(get_db)) -> FusionResult:
     result = run_fusion(request)
     history.log_fusion_result(db, result)
-    alert_service.create_alert_from_fusion(db, result)
+    # Sprint 6: the real Fusion Engine output drives the physical prototype.
+    # The tier -> command mapping lives in app/services/hardware/alerting.py;
+    # the ESP32 polls GET /hardware/command and applies it (LED + buzzer).
     hardware_service.create_command(
         db,
         CommandRequest(
@@ -51,6 +53,31 @@ def get_fusion_history(limit: int = 50, db: Session = Depends(get_db)) -> list[F
     return [_record_to_result(r) for r in records]
 
 
+@router.get("/telemetry-features", summary="Features the telemetry worker would currently derive")
+def get_telemetry_features(db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Read-only diagnostic: what real stored telemetry currently maps to.
+
+    Shows the exact feature vector handed to each engine and, for every engine
+    that cannot be satisfied, why. Does not run inference and does not create
+    hardware commands.
+    """
+    device_id = get_settings().default_hardware_device_id
+    features = build_features(db, device_id)
+    return {
+        "deviceId": device_id,
+        "availableModules": features.available_modules,
+        "wave": features.wave,
+        "geomagnetic": features.geomagnetic,
+        "communication": features.communication,
+        "unavailableReasons": features.reasons,
+        # Real measurements that exist but are not fed to any engine, so the
+        # gap between what the device reports and what the models accept is
+        # visible rather than silent.
+        "observed": features.observations,
+        "recentPacketCount": len(load_recent_telemetry(db, device_id)),
+    }
+
+
 @router.get("/explanation", summary="Explanation for the most recent fusion result")
 def get_latest_explanation(db: Session = Depends(get_db)) -> dict[str, Any]:
     record = history.get_latest(db)
@@ -64,7 +91,7 @@ def get_latest_explanation(db: Session = Depends(get_db)) -> dict[str, Any]:
     }
 
 
-def _record_to_result(record) -> FusionResult:
+def _record_to_result(record) -> FusionResult:  # type: ignore[no-untyped-def]
     consistency = record.consistency
 
     if isinstance(consistency, str):

@@ -81,16 +81,12 @@ export function HardwarePage() {
 
         <Card className="flex flex-col gap-3">
           <div>
-            <p className="text-sm font-medium text-white">
-              HMC5883L — Compass / Magnetic Field
-            </p>
+            <p className="text-sm font-medium text-white">QMC5883L — Compass / Magnetic Field</p>
             <p className="mt-1 text-xs text-mist-500">
               Live vessel heading from the physical compass sensor.
             </p>
           </div>
-          <HMC5883LCompass
-            magneticField={telemetryQuery.data?.[0]?.magneticField ?? null}
-          />
+          <HMC5883LCompass magneticField={telemetryQuery.data?.[0]?.magneticField ?? null} />
         </Card>
       </div>
 

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { speakForRisk } from '@/hooks/useVoiceAlerts'
 import { useMutation } from '@tanstack/react-query'
 import { DarkMap } from '@/components/missionControl/DarkMap'
@@ -40,6 +40,7 @@ export function MissionControlPage() {
   const [selectedVesselId, setSelectedVesselId] = useState<string | null>(null)
   const [activeTimelineIndex, setActiveTimelineIndex] = useState(0)
   const [activityEntries, setActivityEntries] = useState<ActivityEntry[]>([])
+  const manualSimulationVoiceRef = useRef(false)
 
   const mutation = useMutation({
     mutationFn: (payload: FusionPredictRequest) =>
@@ -49,11 +50,16 @@ export function MissionControlPage() {
       setActivityEntries((prev) =>
         [...buildActivityEntries(data, new Date()), ...prev].slice(0, 30),
       )
-      speakForRisk(data.overallRisk)
+      if (manualSimulationVoiceRef.current) {
+        manualSimulationVoiceRef.current = false
+      } else {
+        speakForRisk(data.overallRisk)
+      }
     },
   })
 
   function triggerScenario(level: ScenarioLevel): void {
+    manualSimulationVoiceRef.current = true
     mutation.mutate({
       wave: WAVE_SCENARIOS[level],
       geomagnetic: GEOMAGNETIC_SCENARIOS[level],

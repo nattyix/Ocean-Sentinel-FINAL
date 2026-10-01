@@ -37,8 +37,9 @@ class Settings(BaseSettings):
     cors_allow_origins: list[str] = Field(
         default_factory=lambda: [
             "http://localhost:5173",
-            "http://localhost:5174",
             "http://127.0.0.1:5173",
+            "http://localhost:5174",
+            "http://127.0.0.1:5174",
         ]
     )
 
@@ -61,6 +62,27 @@ class Settings(BaseSettings):
     hardware_online_timeout_s: int = 5
     # Device the fusion pipeline dispatches alert commands to by default.
     default_hardware_device_id: str = "esp32-001"
+
+    # --- Telemetry-triggered inference (telemetry -> fusion worker) ---
+    # Closes the loop between the physical vessel and the AI pipeline:
+    # POST /fusion/predict is pull-based, so nothing ran inference when new
+    # telemetry arrived. With this enabled the worker runs the existing fusion
+    # service on features derived from real packets and persists the result.
+    # It deliberately does NOT dispatch hardware commands.
+    auto_inference_enabled: bool = True
+    # How often the worker looks for newly persisted telemetry.
+    auto_inference_poll_interval_s: float = 5.0
+    # Minimum spacing between two telemetry-triggered inference runs. The
+    # ESP32 posts every 2 s while a run takes far longer than that, so this
+    # coalesces bursts instead of trying to keep up one-for-one.
+    auto_inference_min_interval_s: int = 60
+    # Silence after which the worker stops inferring for a device. Deliberately
+    # NOT hardware_online_timeout_s: that 5 s value drives the UI's online/offline
+    # badge, and gating inference on it would skip a healthy-but-jittery link
+    # (the ESP32 publishes every 2 s, so 5 s is only ~2 missed packets of margin).
+    # 15 s tolerates jitter while still refusing to infer on a device that has
+    # actually gone away.
+    auto_inference_stale_after_s: float = 15.0
 
     # --- Logging ---
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
@@ -92,4 +114,3 @@ class Settings(BaseSettings):
 def get_settings() -> Settings:
     """Cached settings accessor — read the environment once per process."""
     return Settings()
-

@@ -25,10 +25,7 @@ function toneFor(result: string): Tone {
   ) {
     return 'critical'
   }
-  if (
-    /(MODERATE|DEGRADED|ACTIVE|UNSETTLED|ROUGH|HIGH)/.test(l) ||
-    /FORCE [4-6]\b/.test(l)
-  ) {
+  if (/(MODERATE|DEGRADED|ACTIVE|UNSETTLED|ROUGH|HIGH)/.test(l) || /FORCE [4-6]\b/.test(l)) {
     return 'warning'
   }
   return 'signal'
@@ -62,7 +59,9 @@ export function EvidenceDetail({ evidence }: { evidence: ClassificationEvidence 
         {rows.map(([k, v]) => (
           <div key={k} className="grid grid-cols-[92px_1fr] gap-2 text-[10px] leading-relaxed">
             <dt className="uppercase tracking-wide text-mist-600">{k}</dt>
-            <dd className={`font-mono ${k === 'Result' ? TONE_TEXT[toneFor(evidence.result)] : 'text-mist-300'}`}>
+            <dd
+              className={`font-mono ${k === 'Result' ? TONE_TEXT[toneFor(evidence.result)] : 'text-mist-300'}`}
+            >
               {v}
             </dd>
           </div>

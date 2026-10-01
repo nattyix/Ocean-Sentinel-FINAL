@@ -20,6 +20,17 @@ import app.models  # noqa: F401 - registers all tables on Base.metadata
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import app
+from app.services.hardware.comm_test import comm_test
+
+
+@pytest.fixture(autouse=True)
+def reset_comm_test() -> Generator[None, None, None]:
+    """Keep process-local communication-test state from leaking between tests."""
+    comm_test.reset()
+    try:
+        yield
+    finally:
+        comm_test.reset()
 
 
 @pytest.fixture

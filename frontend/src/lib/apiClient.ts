@@ -23,7 +23,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   })
 
   if (!response.ok) {
-    throw new ApiError(`Request to ${path} failed`, response.status)
+    const payload = (await response.json().catch(() => null)) as {
+      error?: { message?: string }
+      detail?: string
+    } | null
+    const detail = payload?.error?.message ?? payload?.detail
+    throw new ApiError(detail ?? `Request to ${path} failed`, response.status)
   }
 
   return (await response.json()) as T

@@ -1,6 +1,4 @@
-"""Persists and reads FusionResultRecord rows — backs GET /fusion/history
-and GET /fusion/latest.
-"""
+"""Persists and reads FusionResultRecord rows — backs GET /fusion/history and /fusion/latest."""
 
 from __future__ import annotations
 
@@ -14,6 +12,7 @@ from app.schemas.fusion import FusionResult
 def log_fusion_result(
     db: Session,
     result: FusionResult,
+    source_telemetry_id: int | None = None,
 ) -> FusionResultRecord:
     record = FusionResultRecord(
         prediction_timestamp=result.prediction_timestamp,
@@ -28,21 +27,26 @@ def log_fusion_result(
         recommendations=[r.model_dump() for r in result.recommendations],
         affected_modules=[m.value for m in result.affected_modules],
         module_details=[m.model_dump() for m in result.module_details],
+        risk_timeline=[t.model_dump() for t in result.risk_timeline],
         consistency=result.consistency.model_dump(),
-        risk_timeline=[p.model_dump() for p in result.risk_timeline],
+        source_telemetry_id=source_telemetry_id,
     )
-
     db.add(record)
     db.commit()
     db.refresh(record)
-
     return record
 
 
-def get_history(
-    db: Session,
-    limit: int = 50,
-) -> list[FusionResultRecord]:
+def get_by_source_telemetry(db: Session, source_telemetry_id: int) -> FusionResultRecord | None:
+    """The record already produced for a given telemetry packet, if any."""
+    return db.execute(
+        select(FusionResultRecord).where(
+            FusionResultRecord.source_telemetry_id == source_telemetry_id
+        )
+    ).scalar_one_or_none()
+
+
+def get_history(db: Session, limit: int = 50) -> list[FusionResultRecord]:
     return list(
         db.execute(
             select(FusionResultRecord)
@@ -54,11 +58,7 @@ def get_history(
     )
 
 
-def get_latest(
-    db: Session,
-) -> FusionResultRecord | None:
+def get_latest(db: Session) -> FusionResultRecord | None:
     return db.execute(
-        select(FusionResultRecord)
-        .order_by(FusionResultRecord.prediction_timestamp.desc())
-        .limit(1)
+        select(FusionResultRecord).order_by(FusionResultRecord.prediction_timestamp.desc()).limit(1)
     ).scalar_one_or_none()

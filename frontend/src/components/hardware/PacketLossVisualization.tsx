@@ -4,10 +4,7 @@ import { apiClient } from '@/lib/apiClient'
 import { useCommVoiceAlerts, type CommVoiceState } from '@/hooks/useVoiceAlerts'
 import { useCommTestStatus } from '@/hooks/useCommTestStatus'
 import { CommTestPanel } from '@/components/hardware/CommTestPanel'
-import {
-  HARDWARE_DEVICE_ID,
-  type PacketLossStats,
-} from '@/types/hardware'
+import { HARDWARE_DEVICE_ID, type PacketLossStats } from '@/types/hardware'
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                               */
@@ -96,13 +93,14 @@ export function PacketLossVisualization() {
   })
 
   const stats = statsQuery.data
+  // No stats yet (loading, error, or no packets in the window) must NOT be
+  // rendered as 0% loss / 100% reliability — that reads as a perfect link.
+  // Those are only meaningful once the endpoint has actually returned data.
+  const hasStats = stats != null
   const lossPct = stats?.packetLossPct ?? 0
   const status = getStatus(lossPct)
   const isConnected = stats?.isConnected ?? false
-  const reliability = useMemo(
-     () => (isConnected ? Math.max(0, 100 - lossPct) : 0),
-     [isConnected, lossPct],
-  )
+  const reliability = useMemo(() => Math.max(0, 100 - lossPct), [lossPct])
 
   // TEST MODE state — when the simulation is active, the lost-telemetry state
   // shown below is an injected drill, so it is labelled as such everywhere.
@@ -200,7 +198,7 @@ export function PacketLossVisualization() {
             </span>
           )}
         </div>
-        <HealthBadge reliability={reliability} status={status} />
+        <HealthBadge reliability={reliability} status={status} hasStats={hasStats} />
       </div>
 
       {/* ── Metric cards ── */}
@@ -208,7 +206,13 @@ export function PacketLossVisualization() {
         <MetricCard
           icon={
             <svg viewBox="0 0 16 16" className="h-4 w-4">
-              <path d="M2 4h12M2 8h12M2 12h8" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+              <path
+                d="M2 4h12M2 8h12M2 12h8"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                fill="none"
+                strokeLinecap="round"
+              />
             </svg>
           }
           label="Packets Sent"
@@ -218,7 +222,14 @@ export function PacketLossVisualization() {
         <MetricCard
           icon={
             <svg viewBox="0 0 16 16" className="h-4 w-4">
-              <path d="M3 8.5l3 3 7-7" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+              <path
+                d="M3 8.5l3 3 7-7"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                fill="none"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
             </svg>
           }
           label="Packets Received"
@@ -228,7 +239,13 @@ export function PacketLossVisualization() {
         <MetricCard
           icon={
             <svg viewBox="0 0 16 16" className="h-4 w-4">
-              <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+              <path
+                d="M4 4l8 8M12 4l-8 8"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                fill="none"
+                strokeLinecap="round"
+              />
             </svg>
           }
           label="Packets Lost"
@@ -239,12 +256,18 @@ export function PacketLossVisualization() {
           icon={
             <svg viewBox="0 0 16 16" className="h-4 w-4">
               <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.5" fill="none" />
-              <path d="M8 4v4l3 2" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+              <path
+                d="M8 4v4l3 2"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                fill="none"
+                strokeLinecap="round"
+              />
             </svg>
           }
           label="Packet Loss"
-          value={`${lossPct.toFixed(1)}%`}
-          accent={lossPct > 20 ? 'red' : lossPct > 5 ? 'amber' : 'cyan'}
+          value={hasStats ? `${lossPct.toFixed(1)}%` : 'No data'}
+          accent={!hasStats ? 'cyan' : lossPct > 20 ? 'red' : lossPct > 5 ? 'amber' : 'cyan'}
         />
       </div>
 
@@ -326,10 +349,20 @@ function StatusBadge({
 function HealthBadge({
   reliability,
   status,
+  hasStats,
 }: {
   reliability: number
   status: 'good' | 'degraded' | 'poor'
+  hasStats: boolean
 }) {
+  if (!hasStats) {
+    return (
+      <div className="flex items-center gap-2 rounded-lg border border-abyss-600/50 bg-abyss-800/50 px-3 py-1.5">
+        <span className="text-[10px] uppercase tracking-wider text-mist-500">Health</span>
+        <span className="text-xs font-bold text-mist-500">— No data</span>
+      </div>
+    )
+  }
   const cfg = STATUS_CONFIG[status]
   return (
     <div className="flex items-center gap-2 rounded-lg border border-abyss-600/50 bg-abyss-800/50 px-3 py-1.5">
@@ -395,13 +428,7 @@ function MetricCard({
 
 /* ── Packet flow SVG ──────────────────────────────────────────────── */
 
-function PacketFlow({
-  packets,
-  isConnected,
-}: {
-  packets: AnimatedPacket[]
-  isConnected: boolean
-}) {
+function PacketFlow({ packets, isConnected }: { packets: AnimatedPacket[]; isConnected: boolean }) {
   const W = 600
   const H = 80
   const ESP_X = 50
@@ -499,7 +526,12 @@ function PacketFlow({
             repeatCount="indefinite"
             path={`M ${ESP_X + 24},${H / 2} L ${BACK_X - 24},${H / 2}`}
           />
-          <animate attributeName="opacity" values="0.6;0.2;0.6" dur="2.5s" repeatCount="indefinite" />
+          <animate
+            attributeName="opacity"
+            values="0.6;0.2;0.6"
+            dur="2.5s"
+            repeatCount="indefinite"
+          />
         </circle>
         <circle r="1.5" fill="#1fe1c4" opacity="0.4" filter="url(#glow-cyan)">
           <animateMotion
@@ -537,7 +569,15 @@ function PacketFlow({
         </text>
 
         {/* ── Network node ── */}
-        <circle cx={NET_X} cy={H / 2} r={14} fill="#0a1524" stroke="#475569" strokeWidth="1" opacity="0.6" />
+        <circle
+          cx={NET_X}
+          cy={H / 2}
+          r={14}
+          fill="#0a1524"
+          stroke="#475569"
+          strokeWidth="1"
+          opacity="0.6"
+        />
         <text
           x={NET_X}
           y={H / 2 + 3}
@@ -579,9 +619,7 @@ function PacketFlow({
         {packets.map((p) => {
           const x = ESP_X + 24 + p.progress * (BACK_X - ESP_X - 48)
           const baseY = LANE_Y[p.lane] ?? H / 2
-          const y = p.lost
-            ? baseY + (p.progress > 0.4 ? (p.progress - 0.4) * 60 : 0)
-            : baseY
+          const y = p.lost ? baseY + (p.progress > 0.4 ? (p.progress - 0.4) * 60 : 0) : baseY
           const color = p.lost ? '#ef4444' : '#1fe1c4'
           const filt = p.lost ? 'url(#glow-red)' : 'url(#glow-cyan)'
           const opacity = p.lost ? p.fadeOut * 0.9 : 0.85
@@ -604,7 +642,14 @@ function PacketFlow({
               )}
               {/* Lost × mark */}
               {p.lost && p.fadeOut < 0.7 && p.fadeOut > 0.1 && (
-                <text x={x} y={y - 7} textAnchor="middle" fontSize="9" fill="#ef4444" opacity={p.fadeOut}>
+                <text
+                  x={x}
+                  y={y - 7}
+                  textAnchor="middle"
+                  fontSize="9"
+                  fill="#ef4444"
+                  opacity={p.fadeOut}
+                >
                   ✕
                 </text>
               )}
@@ -1022,6 +1067,22 @@ function CommHealthPanel({
   const segments = 20
   const filled = Math.round((reliability / 100) * segments)
 
+  // Without a stats payload there is no measured reliability. An empty ring
+  // labelled 100% would imply a flawless link, so state "No data" instead.
+  if (stats == null) {
+    return (
+      <div className="flex flex-col gap-3 rounded-xl border border-abyss-600/40 bg-abyss-950/80 p-3">
+        <span className="text-[10px] font-semibold uppercase tracking-widest text-mist-400">
+          Comm Health
+        </span>
+        <div className="flex flex-col items-center gap-1 py-3">
+          <span className="font-mono text-xs text-mist-500">No data</span>
+          <span className="text-[8px] text-mist-500">awaiting packet-loss telemetry</span>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-abyss-600/40 bg-abyss-950/80 p-3">
       <span className="text-[10px] font-semibold uppercase tracking-widest text-mist-400">
@@ -1032,14 +1093,7 @@ function CommHealthPanel({
       <div className="flex flex-col items-center gap-2">
         <div className="relative h-16 w-16">
           <svg viewBox="0 0 36 36" className="h-full w-full -rotate-90">
-            <circle
-              cx="18"
-              cy="18"
-              r="15"
-              fill="none"
-              stroke="#172c4d"
-              strokeWidth="3"
-            />
+            <circle cx="18" cy="18" r="15" fill="none" stroke="#172c4d" strokeWidth="3" />
             <circle
               cx="18"
               cy="18"
@@ -1053,9 +1107,7 @@ function CommHealthPanel({
             />
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="font-mono text-sm font-bold text-white">
-              {reliability.toFixed(0)}
-            </span>
+            <span className="font-mono text-sm font-bold text-white">{reliability.toFixed(0)}</span>
             <span className="text-[8px] text-mist-500">% reliability</span>
           </div>
         </div>
@@ -1075,11 +1127,7 @@ function CommHealthPanel({
             className="h-1 flex-1 rounded-full transition-colors duration-500"
             style={{
               background:
-                i < filled
-                  ? i < segments * 0.6
-                    ? cfg.color
-                    : `${cfg.color}99`
-                  : '#172c4d',
+                i < filled ? (i < segments * 0.6 ? cfg.color : `${cfg.color}99`) : '#172c4d',
             }}
           />
         ))}

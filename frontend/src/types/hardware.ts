@@ -30,6 +30,7 @@ export interface TelemetryOut {
   sequence: number
   firmwareVersion: string
   uptimeS: number
+  wifiRssiDbm?: number | null
   accelerometer: Vector3
   gyroscope: Vector3
   magneticField: Vector3

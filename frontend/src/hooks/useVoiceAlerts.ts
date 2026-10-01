@@ -9,14 +9,10 @@ export const VOICE_MESSAGES: Record<HardwareCommand, string> = {
 
 /** Voice messages for real-time communication / packet-loss events. */
 export const COMM_MESSAGES = {
-  DEGRADED:
-    'Ocean Sentinel: Communication degradation detected. Packet loss is increasing.',
-  POOR:
-    'Ocean Sentinel: Communication quality critical. Packet loss is severe.',
-  LOST:
-    'Ocean Sentinel: Communication link lost. Telemetry packets are no longer being received.',
-  RESTORED:
-    'Ocean Sentinel: Communication link restored. Telemetry is live.',
+  DEGRADED: 'Ocean Sentinel: Communication degradation detected. Packet loss is increasing.',
+  POOR: 'Ocean Sentinel: Communication quality critical. Packet loss is severe.',
+  LOST: 'Ocean Sentinel: Communication link lost. Telemetry packets are no longer being received.',
+  RESTORED: 'Ocean Sentinel: Communication link restored. Telemetry is live.',
 } as const
 
 export type CommVoiceState = 'normal' | 'degraded' | 'poor' | 'disconnected'
@@ -27,48 +23,94 @@ const PIPER_HEALTH = '/piper/health'
 let piperAvailable: boolean | null = null
 let piperLastChecked = 0
 const PIPER_RETRY_INTERVAL_MS = 10_000
+let activeSpeakController: AbortController | null = null
+let activeAudio: HTMLAudioElement | null = null
+let activeAudioUrl: string | null = null
+let speakRequestId = 0
 
-async function checkPiperAvailable(): Promise<boolean> {
+function cancelCurrentSpeech(): void {
+  activeSpeakController?.abort()
+  activeSpeakController = null
+  if (activeAudio) {
+    activeAudio.onended = null
+    activeAudio.onerror = null
+    activeAudio.pause()
+    activeAudio.currentTime = 0
+    activeAudio = null
+  }
+  if (activeAudioUrl) {
+    URL.revokeObjectURL(activeAudioUrl)
+    activeAudioUrl = null
+  }
+}
+
+async function checkPiperAvailable(signal: AbortSignal): Promise<boolean> {
   const now = Date.now()
   if (piperAvailable !== null && now - piperLastChecked < PIPER_RETRY_INTERVAL_MS) {
     return piperAvailable
   }
   piperLastChecked = now
   try {
-    const res = await fetch(PIPER_HEALTH, { method: 'GET', signal: AbortSignal.timeout(3000) })
+    const res = await fetch(PIPER_HEALTH, {
+      method: 'GET',
+      signal: AbortSignal.any([signal, AbortSignal.timeout(3000)]),
+    })
     piperAvailable = res.ok
   } catch {
-    piperAvailable = false
+    if (!signal.aborted) piperAvailable = false
   }
-  return piperAvailable
+  return piperAvailable ?? false
 }
 
-function playWavBlob(blob: Blob): Promise<void> {
+function playWavBlob(blob: Blob, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob)
     const audio = new Audio(url)
-    audio.onended = () => {
+    activeAudio = audio
+    activeAudioUrl = url
+
+    const cleanup = () => {
+      signal.removeEventListener('abort', onAbort)
+      if (activeAudio === audio) activeAudio = null
+      if (activeAudioUrl === url) activeAudioUrl = null
       URL.revokeObjectURL(url)
+    }
+    const onAbort = () => {
+      audio.pause()
+      audio.currentTime = 0
+      cleanup()
+      resolve()
+    }
+    audio.onended = () => {
+      cleanup()
       resolve()
     }
     audio.onerror = (e) => {
-      URL.revokeObjectURL(url)
+      cleanup()
       reject(e)
     }
-    audio.play().catch(reject)
+    signal.addEventListener('abort', onAbort, { once: true })
+    if (signal.aborted) {
+      onAbort()
+      return
+    }
+    audio.play().catch((error) => {
+      cleanup()
+      reject(error)
+    })
   })
 }
 
-async function speakViaPiper(text: string): Promise<boolean> {
-  const available = await checkPiperAvailable()
-  if (!available) return false
+async function speakViaPiper(text: string, signal: AbortSignal): Promise<boolean> {
+  const available = await checkPiperAvailable(signal)
+  if (!available || signal.aborted) return false
 
   try {
     const res = await fetch(PIPER_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text }),
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
     })
     if (!res.ok) {
       piperAvailable = false
@@ -81,26 +123,36 @@ async function speakViaPiper(text: string): Promise<boolean> {
     // Play audio — if this fails (e.g. browser autoplay policy), the server
     // is still considered available; only the playback is skipped.
     try {
-      await playWavBlob(blob)
+      await playWavBlob(blob, signal)
     } catch {
       // Autoplay blocked or decode error — not a server issue
     }
     return true
   } catch {
-    piperAvailable = false
+    if (!signal.aborted) piperAvailable = false
     return false
   }
 }
 
 export function speak(text: string) {
-  void speakViaPiper(text).then((used) => {
-    if (!used) {
-      console.warn(
-        '[Ocean Sentinel] Piper TTS unavailable — voice alert dropped. ' +
-        'Start the Piper server (bash hardware/start_piper.sh) to enable voice alerts.',
-      )
-    }
-  })
+  cancelCurrentSpeech()
+  const requestId = ++speakRequestId
+  const controller = new AbortController()
+  activeSpeakController = controller
+
+  void speakViaPiper(text, controller.signal)
+    .then((used) => {
+      if (requestId !== speakRequestId) return
+      if (!used) {
+        console.warn(
+          '[Ocean Sentinel] Piper TTS unavailable — voice alert dropped. ' +
+            'Start the Piper server (bash hardware/start_piper.sh) to enable voice alerts.',
+        )
+      }
+    })
+    .finally(() => {
+      if (activeSpeakController === controller) activeSpeakController = null
+    })
 }
 
 function commandForRisk(risk: string): HardwareCommand {
@@ -131,6 +183,27 @@ export function speakForRisk(risk: string) {
   speak(VOICE_MESSAGES[commandForRisk(risk)])
 }
 
+/** Speak immediately from a manually selected risk/scenario control. */
+export function speakForScenarioLevel(level: string): void {
+  const normalized = level.toUpperCase()
+  switch (normalized) {
+    case 'CALM':
+    case 'NORMAL':
+    case 'SAFE':
+      speak(VOICE_MESSAGES.SAFE)
+      break
+    case 'MODERATE':
+    case 'WARNING':
+      speak(VOICE_MESSAGES.WARNING)
+      break
+    case 'HIGH':
+    case 'CRITICAL':
+    case 'STORM':
+      speak(VOICE_MESSAGES.CRITICAL)
+      break
+  }
+}
+
 /**
  * Speaks a voice announcement when the real-time communication status changes.
  *
@@ -150,10 +223,7 @@ export function speakForRisk(risk: string) {
  * Ignores fluctuations within the same state (e.g. 3% → 4% → 2% all stay
  * "normal" so nothing is spoken).
  */
-export function useCommVoiceAlerts(
-  commState: CommVoiceState,
-  lossPct: number,
-) {
+export function useCommVoiceAlerts(commState: CommVoiceState, lossPct: number) {
   const prev = useRef<CommVoiceState>(commState)
   const restoredAnnouncedRef = useRef(false)
 

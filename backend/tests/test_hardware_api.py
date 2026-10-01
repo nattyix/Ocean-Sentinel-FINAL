@@ -44,6 +44,30 @@ def test_telemetry_validation_requires_sensor_fields(client: TestClient) -> None
     assert response.status_code == 422
 
 
+def test_real_wifi_rssi_is_persisted_and_returned(client: TestClient) -> None:
+    payload = _telemetry_payload()
+    payload["wifi_rssi_dbm"] = -63
+    assert client.post("/api/v1/hardware/telemetry", json=payload).status_code == 201
+
+    history = client.get(
+        "/api/v1/hardware/telemetry", params={"device_id": "esp32-001", "limit": 1}
+    ).json()
+    assert history[0]["wifiRssiDbm"] == -63
+
+    status = client.get("/api/v1/hardware/status", params={"device_id": "esp32-001"}).json()
+    assert status["lastTelemetry"]["wifiRssiDbm"] == -63
+
+
+def test_wifi_rssi_is_optional_and_range_validated(client: TestClient) -> None:
+    accepted = client.post("/api/v1/hardware/telemetry", json=_telemetry_payload())
+    assert accepted.status_code == 201
+
+    for invalid_rssi in (-128, 1):
+        payload = _telemetry_payload(sequence=invalid_rssi + 200)
+        payload["wifi_rssi_dbm"] = invalid_rssi
+        assert client.post("/api/v1/hardware/telemetry", json=payload).status_code == 422
+
+
 def test_telemetry_rejects_out_of_range_vector(client: TestClient) -> None:
     payload = _telemetry_payload()
     payload["accelerometer"] = {"x": 1e12, "y": 0, "z": 0}
@@ -66,6 +90,41 @@ def test_status_offline_without_telemetry(client: TestClient) -> None:
     assert response.status_code == 200
     assert response.json()["online"] is False
     assert response.json()["lastTelemetry"] is None
+
+
+def test_hardware_query_limits_are_bounded(client: TestClient) -> None:
+    assert (
+        client.get("/api/v1/hardware/telemetry", params={"device_id": "x", "limit": 0}).status_code
+        == 422
+    )
+    assert (
+        client.get("/api/v1/hardware/commands", params={"device_id": "x", "limit": 201}).status_code
+        == 422
+    )
+    assert (
+        client.get(
+            "/api/v1/hardware/packet-loss", params={"device_id": "x", "window": 0}
+        ).status_code
+        == 422
+    )
+    assert (
+        client.get(
+            "/api/v1/hardware/packet-loss/history",
+            params={"device_id": "x", "window": 60, "bucket": 0},
+        ).status_code
+        == 422
+    )
+
+
+def test_packet_loss_without_observations_is_not_reported_reliable(client: TestClient) -> None:
+    stats = client.get("/api/v1/hardware/packet-loss", params={"device_id": "esp32-missing"}).json()
+    assert stats["isConnected"] is False
+    assert stats["packetLossPct"] == 100.0
+
+    history = client.get(
+        "/api/v1/hardware/packet-loss/history", params={"device_id": "esp32-missing"}
+    ).json()
+    assert history == []
 
 
 def test_command_create_poll_ack_flow(client: TestClient) -> None:

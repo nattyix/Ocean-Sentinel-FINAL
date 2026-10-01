@@ -2,11 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCommTestStatus } from '@/hooks/useCommTestStatus'
 import { apiClient } from '@/lib/apiClient'
-import {
-  HARDWARE_DEVICE_ID,
-  type CommTestStatus,
-  type PacketLossStats,
-} from '@/types/hardware'
+import { HARDWARE_DEVICE_ID, type CommTestStatus, type PacketLossStats } from '@/types/hardware'
 
 /* ------------------------------------------------------------------ */
 /*  Reduced-motion preference (local — not exported, see react-refresh) */
@@ -204,8 +200,8 @@ export function CommTestPanel() {
 
       <p className="text-[11px] leading-relaxed text-mist-500">
         Test the communication-loss detection without disconnecting hardware. The ESP32 stays
-        connected — telemetry delivery is suppressed at the backend so the real packet-loss
-        pipeline reacts.
+        connected — telemetry delivery is suppressed at the backend so the real packet-loss pipeline
+        reacts.
       </p>
 
       {/* ── Interactive antenna scene ── */}
@@ -364,10 +360,24 @@ function AntennaScene({
         </>
       )}
       {/* Segment labels */}
-      <text x={SEG1_MID_X} y={LINK_Y - 8} textAnchor="middle" fontSize="6" fontFamily="monospace" fill="#3d5577">
+      <text
+        x={SEG1_MID_X}
+        y={LINK_Y - 8}
+        textAnchor="middle"
+        fontSize="6"
+        fontFamily="monospace"
+        fill="#3d5577"
+      >
         RF LINK
       </text>
-      <text x={SEG2_MID_X} y={LINK_Y - 8} textAnchor="middle" fontSize="6" fontFamily="monospace" fill="#3d5577">
+      <text
+        x={SEG2_MID_X}
+        y={LINK_Y - 8}
+        textAnchor="middle"
+        fontSize="6"
+        fontFamily="monospace"
+        fill="#3d5577"
+      >
         UPLINK
       </text>
 
@@ -394,7 +404,14 @@ function AntennaScene({
               />
             )}
             {dying && p.fadeOut < 0.7 && (
-              <text x={x} y={LINK_Y - 7} textAnchor="middle" fontSize="9" fill="#ef4444" opacity={p.fadeOut}>
+              <text
+                x={x}
+                y={LINK_Y - 7}
+                textAnchor="middle"
+                fontSize="9"
+                fill="#ef4444"
+                opacity={p.fadeOut}
+              >
                 ✕
               </text>
             )}
@@ -415,7 +432,13 @@ function AntennaScene({
             stroke="#1fe1c4"
             strokeWidth="0.75"
           >
-            <animate attributeName="r" values="8;30" dur="2.4s" begin={`${i * 0.8}s`} repeatCount="indefinite" />
+            <animate
+              attributeName="r"
+              values="8;30"
+              dur="2.4s"
+              begin={`${i * 0.8}s`}
+              repeatCount="indefinite"
+            />
             <animate
               attributeName="opacity"
               values="0.35;0"
@@ -438,7 +461,15 @@ function AntennaScene({
         strokeWidth="1"
         opacity="0.85"
       />
-      <text x={68} y={117} textAnchor="middle" fontSize="9" fontWeight="700" fontFamily="monospace" fill={live ? '#1fe1c4' : '#64748b'}>
+      <text
+        x={68}
+        y={117}
+        textAnchor="middle"
+        fontSize="9"
+        fontWeight="700"
+        fontFamily="monospace"
+        fill={live ? '#1fe1c4' : '#64748b'}
+      >
         ESP32
       </text>
       <text x={68} y={131} textAnchor="middle" fontSize="6" fontFamily="monospace" fill="#3d5577">
@@ -457,7 +488,15 @@ function AntennaScene({
         strokeWidth="1"
         opacity="0.85"
       />
-      <text x={652} y={117} textAnchor="middle" fontSize="9" fontWeight="700" fontFamily="monospace" fill={live ? '#1fe1c4' : '#64748b'}>
+      <text
+        x={652}
+        y={117}
+        textAnchor="middle"
+        fontSize="9"
+        fontWeight="700"
+        fontFamily="monospace"
+        fill={live ? '#1fe1c4' : '#64748b'}
+      >
         BACKEND
       </text>
       <text x={652} y={131} textAnchor="middle" fontSize="6" fontFamily="monospace" fill="#3d5577">
@@ -509,7 +548,16 @@ function AntennaScene({
         })}
 
         {/* Head platform */}
-        <rect x={352} y={50} width={16} height={8} rx={1.5} fill="#172c4d" stroke="#475569" strokeWidth="0.75" />
+        <rect
+          x={352}
+          y={50}
+          width={16}
+          height={8}
+          rx={1.5}
+          fill="#172c4d"
+          stroke="#475569"
+          strokeWidth="0.75"
+        />
 
         {/* Dipoles */}
         <line x1={352} y1={54} x2={344} y2={46} stroke="#475569" strokeWidth="1" />
@@ -523,12 +571,26 @@ function AntennaScene({
             <animate attributeName="opacity" values="0.5;0" dur="1.6s" repeatCount="indefinite" />
           </circle>
         )}
-        <circle cx={TOWER_CX} cy={42} r={2.5} fill={beaconColor} filter={live ? 'url(#ant-glow-cyan)' : 'url(#ant-glow-red)'} />
+        <circle
+          cx={TOWER_CX}
+          cy={42}
+          r={2.5}
+          fill={beaconColor}
+          filter={live ? 'url(#ant-glow-cyan)' : 'url(#ant-glow-red)'}
+        />
       </g>
 
       {/* ── Broken-state caption ── */}
       {!live && (
-        <text x={TOWER_CX} y={178} textAnchor="middle" fontSize="7" fontFamily="monospace" fontWeight="600" fill="#ef4444">
+        <text
+          x={TOWER_CX}
+          y={178}
+          textAnchor="middle"
+          fontSize="7"
+          fontFamily="monospace"
+          fontWeight="600"
+          fill="#ef4444"
+        >
           {brokenFromTest ? 'SIMULATED CHANNEL FAILURE' : 'AWAITING TELEMETRY'}
         </text>
       )}

@@ -117,9 +117,7 @@ export function HardwareDemoPanel() {
             type="button"
             disabled={busy}
             onClick={() => {
-              speak(
-                'Ocean Sentinel: Conditions are safe. Vessel operation is normal.',
-              )
+              speak('Ocean Sentinel: Conditions are safe. Vessel operation is normal.')
               void runScenario('calm')
             }}
             className="rounded-md border border-abyss-600 px-3 py-1.5 text-xs font-medium text-mist-300 transition-colors hover:border-signal-500/60 hover:text-signal-400 disabled:opacity-50"
@@ -130,9 +128,7 @@ export function HardwareDemoPanel() {
             type="button"
             disabled={busy}
             onClick={() => {
-              speak(
-                'Alert: Critical maritime risk detected. Immediate caution required.',
-              )
+              speak('Alert: Critical maritime risk detected. Immediate caution required.')
               void runScenario('storm')
             }}
             className="rounded-md bg-critical-500/15 px-3 py-1.5 text-xs font-semibold text-critical-400 transition-colors hover:bg-critical-500/25 disabled:opacity-50"

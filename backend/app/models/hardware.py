@@ -31,6 +31,7 @@ class HardwareTelemetryRecord(Base):
     timestamp_ms: Mapped[int] = mapped_column(Integer)
     firmware_version: Mapped[str] = mapped_column(String(32))
     uptime_s: Mapped[int] = mapped_column(Integer)
+    wifi_rssi_dbm: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     accelerometer: Mapped[dict[str, Any]] = mapped_column(JSON)
     gyroscope: Mapped[dict[str, Any]] = mapped_column(JSON)

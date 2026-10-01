@@ -181,3 +181,10 @@ def downgrade() -> None:
     op.drop_index(op.f('ix_sensor_metadata_station_code'), table_name='sensor_metadata')
     op.drop_table('sensor_metadata')
     # ### end Alembic commands ###
+    # PostgreSQL does not drop ENUM types when their tables are dropped, so
+    # they must be removed explicitly. Without this, a `downgrade base`
+    # followed by `upgrade head` fails with `type "sensortype" already exists`
+    # and the migration history is not repeatable.
+    bind = op.get_bind()
+    for enum_name in ('seastatelabel', 'datasetsplit', 'pillar', 'sensortype'):
+        sa.Enum(name=enum_name).drop(bind, checkfirst=True)

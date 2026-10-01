@@ -1,6 +1,10 @@
 ﻿"""FastAPI application factory and ASGI entrypoint.
 
-Run locally with: uvicorn app.main:app --reload
+Run locally with: uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+
+The --host 0.0.0.0 flag is required so the ESP32 vessel prototype can reach
+the backend over the local network (it sends telemetry to the machine's LAN
+IP, not 127.0.0.1).
 """
 
 from collections.abc import AsyncIterator
@@ -14,6 +18,7 @@ from app.core.exceptions import register_exception_handlers
 from app.core.logging import get_logger
 from app.core.middleware import register_middleware
 from app.services.automatic_runner import create_runner
+from app.services.fusion.auto_inference import get_worker
 
 logger = get_logger(__name__)
 
@@ -28,14 +33,23 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.environment,
     )
 
+    # External data ingestion: fetches new NOAA/NDBC wave and BOU geomagnetic
+    # observations on an interval. Async task on the event loop.
     runner = create_runner(interval_seconds=300)
     app.state.automatic_runner = runner
 
     await runner.start()
 
+    # Telemetry -> inference worker. Started outside the request path so an
+    # ESP32 POST is never blocked by inference latency, and so a failure in the
+    # AI pipeline cannot break telemetry ingestion. Runs on its own thread.
+    worker = get_worker()
+    worker.start()
+
     try:
         yield
     finally:
+        worker.stop()
         await runner.stop()
 
     logger.info("%s shutting down", settings.project_name)

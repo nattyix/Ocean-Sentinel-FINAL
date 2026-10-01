@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Card } from '@/components/ui/Card'
+import { speakForScenarioLevel } from '@/hooks/useVoiceAlerts'
 import { SCENARIO_LEVELS, type ScenarioLevel } from '@/lib/fusionScenarios'
 
 interface SimulationPanelProps {
@@ -29,6 +30,7 @@ export function SimulationPanel({ onTrigger, isPending }: SimulationPanelProps) 
             type="button"
             disabled={isPending}
             onClick={() => {
+              speakForScenarioLevel(level)
               setLastTriggered(level)
               onTrigger(level)
             }}

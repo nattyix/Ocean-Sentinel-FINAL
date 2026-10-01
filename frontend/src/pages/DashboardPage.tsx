@@ -1,21 +1,24 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Card } from '@/components/ui/Card'
 import { OceanMap } from '@/components/watch/OceanMap'
+import { OceanEnvironment } from '@/components/environment/OceanEnvironment'
+import { ModeProvider, useMode } from '@/components/environment/ModeContext'
+import { SimProvider, useSim } from '@/components/environment/SimContext'
+import { SimControls } from '@/components/environment/SimControls'
+import { ModeToggle } from '@/components/environment/ModeToggle'
 import { SentinelEvents, type WatchEvent } from '@/components/watch/SentinelEvents'
 import { useCommTestStatus } from '@/hooks/useCommTestStatus'
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
 import { apiClient, ApiError } from '@/lib/apiClient'
 import { headingFromField, pitchFromAccel, rollFromAccel } from '@/lib/attitude'
-import { classifyLiveCommunication } from '@/lib/classifications'
 import {
-  HARDWARE_DEVICE_ID,
-  type HardwareStatus,
-  type PacketLossStats,
-} from '@/types/hardware'
+  classifyLiveCommunication,
+  type LiveCommunicationClassification,
+} from '@/lib/classifications'
+import { HARDWARE_DEVICE_ID, type HardwareStatus, type PacketLossStats } from '@/types/hardware'
 import type { FusionResult } from '@/types/fusion'
-import type { AlertResponse } from '@/types/alert'
 
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                             */
@@ -28,6 +31,21 @@ function formatAge(seconds: number | null | undefined): string {
   if (seconds < 60) return `${seconds.toFixed(seconds < 10 ? 1 : 0)}s ago`
   const m = Math.floor(seconds / 60)
   return `${m}m ${Math.floor(seconds % 60)}s ago`
+}
+
+/** Freshness label derived from secondsSinceLastSeen. */
+function freshnessLabel(secondsSince: number | null | undefined): {
+  label: string
+  color: string
+  dot: string
+} {
+  if (secondsSince == null) return { label: 'NO DATA', color: 'text-mist-600', dot: 'bg-mist-600' }
+  if (secondsSince <= 5) return { label: 'LIVE', color: 'text-signal-400', dot: 'bg-signal-500' }
+  if (secondsSince <= STALE_AFTER_S)
+    return { label: 'FRESH', color: 'text-signal-400', dot: 'bg-signal-500' }
+  if (secondsSince <= 30)
+    return { label: 'STALE', color: 'text-warning-400', dot: 'bg-warning-500' }
+  return { label: 'OFFLINE', color: 'text-critical-400', dot: 'bg-critical-500' }
 }
 
 type DeviceState = 'waiting' | 'offline' | 'stale' | 'live'
@@ -95,7 +113,10 @@ function SummaryCard({
   )
   if (to) {
     return (
-      <Link to={to} className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-400/60 rounded-lg">
+      <Link
+        to={to}
+        className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-400/60 rounded-lg"
+      >
         {body}
       </Link>
     )
@@ -174,9 +195,17 @@ function eventsForTransition(prev: Snapshot, next: Snapshot): WatchEvent[] {
   const out: Array<Omit<WatchEvent, 'id' | 'timestamp'>> = []
   if (prev.comm !== next.comm && prev.comm !== null && next.comm !== null) {
     if (next.comm === 'HEALTHY') {
-      out.push({ severity: 'success', title: 'COMMUNICATION RESTORED', detail: 'Packet stream healthy again' })
+      out.push({
+        severity: 'success',
+        title: 'COMMUNICATION RESTORED',
+        detail: 'Packet stream healthy again',
+      })
     } else if (next.comm === 'LINK LOST') {
-      out.push({ severity: 'critical', title: 'COMMUNICATION LOST', detail: 'Telemetry link unavailable' })
+      out.push({
+        severity: 'critical',
+        title: 'COMMUNICATION LOST',
+        detail: 'Telemetry link unavailable',
+      })
     } else {
       out.push({
         severity: next.comm === 'CRITICAL' ? 'critical' : 'warning',
@@ -187,27 +216,48 @@ function eventsForTransition(prev: Snapshot, next: Snapshot): WatchEvent[] {
   }
   if (prev.risk !== next.risk && prev.risk !== null && next.risk !== null) {
     out.push({
-      severity: next.risk === 'HIGH' || next.risk === 'CRITICAL' ? 'critical' : next.risk === 'MODERATE' ? 'warning' : 'success',
+      severity:
+        next.risk === 'HIGH' || next.risk === 'CRITICAL'
+          ? 'critical'
+          : next.risk === 'MODERATE'
+            ? 'warning'
+            : 'success',
       title: 'RISK LEVEL CHANGED',
       detail: `${prev.risk} → ${next.risk}`,
     })
   }
   if (prev.device !== next.device) {
     if (next.device === 'offline') {
-      out.push({ severity: 'critical', title: 'TELEMETRY OFFLINE', detail: `${HARDWARE_DEVICE_ID} heartbeat lost` })
+      out.push({
+        severity: 'critical',
+        title: 'TELEMETRY OFFLINE',
+        detail: `${HARDWARE_DEVICE_ID} heartbeat lost`,
+      })
     } else if (next.device === 'live' && (prev.device === 'offline' || prev.device === 'waiting')) {
-      out.push({ severity: 'success', title: 'TELEMETRY RESUMED', detail: `${HARDWARE_DEVICE_ID} streaming` })
+      out.push({
+        severity: 'success',
+        title: 'TELEMETRY RESUMED',
+        detail: `${HARDWARE_DEVICE_ID} streaming`,
+      })
     }
   }
   if (prev.test !== next.test) {
     out.push(
       next.test
-        ? { severity: 'warning', title: 'COMMUNICATION TEST STARTED', detail: 'Simulated channel-failure drill active' }
+        ? {
+            severity: 'warning',
+            title: 'COMMUNICATION TEST STARTED',
+            detail: 'Simulated channel-failure drill active',
+          }
         : { severity: 'success', title: 'COMMUNICATION TEST ENDED', detail: 'Channel restored' },
     )
   }
   if (prev.fusionTs !== next.fusionTs && prev.fusionTs !== null && next.fusionTs !== null) {
-    out.push({ severity: 'info', title: 'FUSION ASSESSMENT UPDATED', detail: next.risk ? `Overall risk ${next.risk}` : undefined })
+    out.push({
+      severity: 'info',
+      title: 'FUSION ASSESSMENT UPDATED',
+      detail: next.risk ? `Overall risk ${next.risk}` : undefined,
+    })
   }
   return out.map((e, i) => ({
     ...e,
@@ -255,24 +305,11 @@ export function DashboardPage() {
   })
   // Existing backend endpoint, first consumed here. 404 simply means no
   // assessment has been run yet — that is an empty state, not an error.
-    const fusionQuery = useQuery({
+  const fusionQuery = useQuery({
     queryKey: ['fusion', 'latest'],
     queryFn: async () => {
       try {
         return await apiClient.get<FusionResult>('/api/v1/fusion/latest')
-      } catch (e) {
-        if (e instanceof ApiError && e.status === 404) return null
-        throw e
-      }
-    },
-    refetchInterval: 10_000,
-  })
-
-  const alertQuery = useQuery({
-    queryKey: ['alerts', 'latest'],
-    queryFn: async () => {
-      try {
-        return await apiClient.get<AlertResponse>('/api/v1/alerts/latest')
       } catch (e) {
         if (e instanceof ApiError && e.status === 404) return null
         throw e
@@ -290,10 +327,12 @@ export function DashboardPage() {
   const status = statusQuery.data
   const stats = packetQuery.data
   const fusion = fusionQuery.data ?? null
-  const latestAlert = alertQuery.data ?? null
   const testActive = commTestQuery.data?.active ?? false
 
   const dState = deviceStateOf(status)
+  // Telemetry freshness: true if we received data within the stale threshold.
+  // This drives the OceanMap's decision to freeze the vessel.
+  const telemetryFresh = dState === 'live'
   const headingDeg = useMemo(
     () => headingFromField(status?.lastTelemetry?.magneticField),
     [status?.lastTelemetry?.magneticField],
@@ -353,16 +392,16 @@ export function DashboardPage() {
     }),
     [commLabel, risk, dState, testActive, fusion?.predictionTimestamp],
   )
-  const [prevSnap, setPrevSnap] = useState<Snapshot | null>(null)
-  if (prevSnap === null) {
-    setPrevSnap(snapshot)
-  } else if (snapshotChanged(prevSnap, snapshot)) {
-    const derived = eventsForTransition(prevSnap, snapshot)
-    setPrevSnap(snapshot)
+  const previousSnapshotRef = useRef<Snapshot | null>(null)
+  useEffect(() => {
+    const previous = previousSnapshotRef.current
+    previousSnapshotRef.current = snapshot
+    if (!previous || !snapshotChanged(previous, snapshot)) return
+    const derived = eventsForTransition(previous, snapshot)
     if (derived.length > 0) {
-      setEvents((e) => [...derived.slice().reverse(), ...e].slice(0, 30))
+      setEvents((existing) => [...derived.slice().reverse(), ...existing].slice(0, 30))
     }
-  }
+  }, [snapshot])
 
   // ── Header system state ──
   const systemOffline = healthQuery.isError
@@ -377,7 +416,12 @@ export function DashboardPage() {
   // ── Situation panel ──
   const situation = (() => {
     if (systemOffline) {
-      return { tone: 'critical' as const, icon: '✕', title: 'SYSTEM OFFLINE', lines: ['Unable to reach the Ocean Sentinel backend. Retrying…'] }
+      return {
+        tone: 'critical' as const,
+        icon: '✕',
+        title: 'SYSTEM OFFLINE',
+        lines: ['Unable to reach the Ocean Sentinel backend. Retrying…'],
+      }
     }
     if (testActive) {
       return {
@@ -391,7 +435,12 @@ export function DashboardPage() {
       }
     }
     if (dState === 'offline' || commLabel === 'LINK LOST') {
-      return { tone: 'critical' as const, icon: '⚠', title: 'COMMUNICATION LOST', lines: ['Telemetry link unavailable. Waiting for the ESP32 stream to resume…'] }
+      return {
+        tone: 'critical' as const,
+        icon: '⚠',
+        title: 'COMMUNICATION LOST',
+        lines: ['Telemetry link unavailable. Waiting for the ESP32 stream to resume…'],
+      }
     }
     if (commLabel === 'DEGRADED' || commLabel === 'CRITICAL') {
       return {
@@ -405,9 +454,21 @@ export function DashboardPage() {
       }
     }
     if (dState === 'stale') {
-      return { tone: 'warning' as const, icon: '⚠', title: 'STALE TELEMETRY', lines: [`Last update ${formatAge(status?.secondsSinceLastSeen)}. Sensors may be unavailable.`] }
+      return {
+        tone: 'warning' as const,
+        icon: '⚠',
+        title: 'STALE TELEMETRY',
+        lines: [
+          `Last update ${formatAge(status?.secondsSinceLastSeen)}. Sensors may be unavailable.`,
+        ],
+      }
     }
-    if (fusion && (fusion.overallRisk === 'HIGH' || fusion.overallRisk === 'CRITICAL' || fusion.overallRisk === 'MODERATE')) {
+    if (
+      fusion &&
+      (fusion.overallRisk === 'HIGH' ||
+        fusion.overallRisk === 'CRITICAL' ||
+        fusion.overallRisk === 'MODERATE')
+    ) {
       return {
         tone: fusion.overallRisk === 'MODERATE' ? ('warning' as const) : ('critical' as const),
         icon: '⚠',
@@ -430,7 +491,12 @@ export function DashboardPage() {
         ],
       }
     }
-    return { tone: 'nominal' as const, icon: '◌', title: 'CONNECTING TO OCEAN SENTINEL TELEMETRY', lines: ['Waiting for ESP32…'] }
+    return {
+      tone: 'nominal' as const,
+      icon: '◌',
+      title: 'CONNECTING TO OCEAN SENTINEL TELEMETRY',
+      lines: ['Waiting for ESP32…'],
+    }
   })()
 
   const situationTone =
@@ -440,9 +506,145 @@ export function DashboardPage() {
         ? 'border-warning-600/50 bg-warning-500/[0.06]'
         : 'border-signal-600/40 bg-signal-500/[0.05]'
   const situationText =
-    situation.tone === 'critical' ? 'text-critical-400' : situation.tone === 'warning' ? 'text-warning-400' : 'text-signal-400'
+    situation.tone === 'critical'
+      ? 'text-critical-400'
+      : situation.tone === 'warning'
+        ? 'text-warning-400'
+        : 'text-signal-400'
 
   const geoDetail = fusion?.moduleDetails.find((m) => m.module === 'geomagnetic')
+
+  return (
+    <ModeProvider>
+      <SimProvider>
+        <DashboardContent
+          headingDeg={headingDeg}
+          rollDeg={rollDeg}
+          pitchDeg={pitchDeg}
+          dState={dState}
+          telemetryFresh={telemetryFresh}
+          testActive={testActive}
+          online={dState === 'live' || dState === 'stale'}
+          hazards={hazards}
+          status={status}
+          stats={stats}
+          fusion={fusion}
+          headerState={headerState}
+          reducedMotion={reducedMotion}
+          now={now}
+          events={events}
+          setEvents={setEvents}
+          situation={situation}
+          situationTone={situationTone}
+          situationText={situationText}
+          sensorMpu={sensorMpu}
+          sensorMag={sensorMag}
+          commClass={commClass}
+          geoDetail={geoDetail}
+          packetQueryLoading={packetQuery.isLoading}
+        />
+      </SimProvider>
+    </ModeProvider>
+  )
+}
+
+function DashboardContent({
+  headingDeg,
+  rollDeg,
+  pitchDeg,
+  dState,
+  telemetryFresh,
+  testActive,
+  online,
+  hazards,
+  status,
+  stats,
+  fusion,
+  headerState,
+  reducedMotion,
+  now,
+  events,
+  setEvents,
+  situation,
+  situationTone,
+  situationText,
+  sensorMpu,
+  sensorMag,
+  commClass,
+  geoDetail,
+  packetQueryLoading,
+}: {
+  headingDeg: number | null
+  rollDeg: number | null
+  pitchDeg: number | null
+  dState: DeviceState
+  telemetryFresh: boolean
+  testActive: boolean
+  online: boolean
+  hazards: string[]
+  status: HardwareStatus | undefined
+  stats: PacketLossStats | undefined
+  fusion: FusionResult | null
+  headerState: { dot: string; text: string; label: string }
+  reducedMotion: boolean
+  now: number
+  events: WatchEvent[]
+  setEvents: React.Dispatch<React.SetStateAction<WatchEvent[]>>
+  situation: { tone: string; icon: string; title: string; lines: string[] }
+  situationTone: string
+  situationText: string
+  sensorMpu: string | undefined
+  sensorMag: string | undefined
+  commClass: LiveCommunicationClassification | null
+  geoDetail: FusionResult['moduleDetails'][number] | undefined
+  packetQueryLoading: boolean
+}) {
+  const { mode } = useMode()
+  const { navigation, updateHeading } = useSim()
+  const previousHazardRiskRef = useRef(navigation.risk)
+  const hazardEventSequenceRef = useRef(0)
+  // Hardware mode evaluates the route against real heading. Simulation mode
+  // uses a stable northbound course so presets remain deterministic.
+  useEffect(() => {
+    if (mode === 'hardware' && headingDeg != null) {
+      const h = ((headingDeg % 360) + 360) % 360
+      updateHeading(h)
+    } else if (mode === 'simulation') {
+      updateHeading(0)
+    }
+  }, [headingDeg, mode, updateHeading])
+
+  // Record only actual risk transitions; event timestamps are created in the
+  // effect, not during render, so renders cannot create duplicate events.
+  useEffect(() => {
+    const previousRisk = previousHazardRiskRef.current
+    const nextRisk = navigation.risk
+    if (previousRisk === nextRisk) return
+
+    previousHazardRiskRef.current = nextRisk
+    const eventTime = new Date()
+    let event: WatchEvent | null = null
+
+    if (nextRisk === 'HIGH' || nextRisk === 'CRITICAL') {
+      event = {
+        id: `hazard-${eventTime.getTime()}-${hazardEventSequenceRef.current++}`,
+        timestamp: eventTime.toISOString(),
+        severity: nextRisk === 'CRITICAL' ? 'critical' : 'warning',
+        title: 'HAZARD DETECTED',
+        detail: navigation.explanation,
+      }
+    } else if (nextRisk === 'SAFE' && previousRisk !== 'SAFE') {
+      event = {
+        id: `hazard-clear-${eventTime.getTime()}-${hazardEventSequenceRef.current++}`,
+        timestamp: eventTime.toISOString(),
+        severity: 'success',
+        title: 'RISK REDUCED',
+        detail: 'Vessel route is now clear.',
+      }
+    }
+
+    if (event) setEvents((previous) => [event, ...previous].slice(0, 30))
+  }, [navigation.explanation, navigation.risk, setEvents])
 
   return (
     <div className="flex flex-col gap-6">
@@ -450,14 +652,21 @@ export function DashboardPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-lg font-bold tracking-wide text-white">OCEAN SENTINEL</h1>
-          <p className="text-xs uppercase tracking-widest text-mist-500">Live Maritime Operations</p>
+          <p className="text-xs uppercase tracking-widest text-mist-500">
+            Live Maritime Operations
+          </p>
         </div>
         <div className="flex items-center gap-4">
+          <ModeToggle />
           <span className="flex items-center gap-2">
             <span className="relative flex h-2 w-2">
-              {(headerState.label === 'SYSTEM OPERATIONAL' || headerState.label === 'STALE TELEMETRY') && !reducedMotion && (
-                <span className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-40 ${headerState.dot}`} />
-              )}
+              {(headerState.label === 'SYSTEM OPERATIONAL' ||
+                headerState.label === 'STALE TELEMETRY') &&
+                !reducedMotion && (
+                  <span
+                    className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-40 ${headerState.dot}`}
+                  />
+                )}
               <span className={`relative inline-flex h-2 w-2 rounded-full ${headerState.dot}`} />
             </span>
             <span className={`text-[11px] font-bold uppercase tracking-wider ${headerState.text}`}>
@@ -467,6 +676,16 @@ export function DashboardPage() {
           <span className="font-mono text-[10px] text-mist-500">
             Last update: {formatAge(status?.secondsSinceLastSeen)}
           </span>
+          {status?.lastTelemetry && (
+            <span
+              className={`flex items-center gap-1.5 font-mono text-[10px] font-semibold ${freshnessLabel(status?.secondsSinceLastSeen).color}`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${freshnessLabel(status?.secondsSinceLastSeen).dot}`}
+              />
+              {freshnessLabel(status?.secondsSinceLastSeen).label}
+            </span>
+          )}
         </div>
       </div>
 
@@ -476,10 +695,16 @@ export function DashboardPage() {
             station that actually exists in the system is the live ESP32. */}
         <SummaryCard
           label="Active Stations"
-          accent={dState === 'live' || dState === 'stale' ? 'signal' : dState === 'waiting' ? 'neutral' : 'critical'}
+          accent={
+            dState === 'live' || dState === 'stale'
+              ? 'signal'
+              : dState === 'waiting'
+                ? 'neutral'
+                : 'critical'
+          }
         >
           <BigValue
-            value={status ? (dState === 'live' || dState === 'stale' ? '1' : '0') : '—'}
+            value={status ? (dState === 'live' || dState === 'stale' ? '01' : '00') : '—'}
             sub={
               status
                 ? dState === 'live' || dState === 'stale'
@@ -487,11 +712,17 @@ export function DashboardPage() {
                   : 'none active · 1 registered'
                 : 'waiting for station telemetry'
             }
-            tone={status && (dState === 'live' || dState === 'stale') ? 'text-white' : 'text-mist-600'}
+            tone={
+              status && (dState === 'live' || dState === 'stale') ? 'text-white' : 'text-mist-600'
+            }
           />
           <div className="flex items-center justify-between rounded-md bg-abyss-950/60 px-2 py-1.5">
-            <span className="font-mono text-[10px] font-semibold text-mist-300">{HARDWARE_DEVICE_ID.toUpperCase()}</span>
-            <span className={`flex items-center gap-1 text-[9px] font-bold tracking-wider ${DEVICE_STATE_COLOR[dState]}`}>
+            <span className="font-mono text-[10px] font-semibold text-mist-300">
+              {HARDWARE_DEVICE_ID.toUpperCase()}
+            </span>
+            <span
+              className={`flex items-center gap-1 text-[9px] font-bold tracking-wider ${DEVICE_STATE_COLOR[dState]}`}
+            >
               <span className={`h-1.5 w-1.5 rounded-full ${DEVICE_STATE_DOT[dState]}`} />
               {DEVICE_STATE_LABEL[dState]}
             </span>
@@ -526,7 +757,8 @@ export function DashboardPage() {
                 }
               />
               <span className="font-mono text-[9px] text-mist-600">
-                assessed {formatAge((now - new Date(fusion.predictionTimestamp).getTime()) / 1000)} · view fusion →
+                assessed {formatAge((now - new Date(fusion.predictionTimestamp).getTime()) / 1000)}{' '}
+                · view fusion →
               </span>
             </>
           ) : (
@@ -535,7 +767,13 @@ export function DashboardPage() {
         </SummaryCard>
 
         {/* Geomagnetic status — from the stored fusion assessment's module detail */}
-        <SummaryCard label="Geomagnetic Status" accent={geoDetail?.available && (geoDetail.risk_score ?? 0) >= 0.45 ? 'warning' : 'neutral'} to="/data/geomagnetic">
+        <SummaryCard
+          label="Geomagnetic Status"
+          accent={
+            geoDetail?.available && (geoDetail.risk_score ?? 0) >= 0.45 ? 'warning' : 'neutral'
+          }
+          to="/data/geomagnetic"
+        >
           {geoDetail?.available ? (
             <>
               <BigValue
@@ -548,7 +786,11 @@ export function DashboardPage() {
               </p>
             </>
           ) : (
-            <BigValue value="—" sub={fusion ? 'geomagnetic data unavailable' : 'no fusion assessment'} tone="text-mist-600" />
+            <BigValue
+              value="—"
+              sub={fusion ? 'geomagnetic data unavailable' : 'no fusion assessment'}
+              tone="text-mist-600"
+            />
           )}
         </SummaryCard>
 
@@ -579,234 +821,114 @@ export function DashboardPage() {
                       : 'text-critical-400'
                 }
               />
-              <span className="font-mono text-[9px] text-mist-600">live pipeline · view details →</span>
+              <span className="font-mono text-[9px] text-mist-600">
+                live pipeline · view details →
+              </span>
             </>
           ) : (
             <BigValue value="—" sub="communication data unavailable" tone="text-mist-600" />
           )}
         </SummaryCard>
       </div>
-            {/* ── Active software alert ── */}
-      {latestAlert && !latestAlert.acknowledged_at && (
-        <Card>
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    latestAlert.alert_level === 'urgent'
-                      ? 'bg-critical-500'
-                      : latestAlert.alert_level === 'advisory'
-                        ? 'bg-warning-500'
-                        : 'bg-signal-500'
-                  }`}
-                />
-                <p
-                  className={`text-sm font-bold tracking-wide ${
-                    latestAlert.alert_level === 'urgent'
-                      ? 'text-critical-400'
-                      : latestAlert.alert_level === 'advisory'
-                        ? 'text-warning-400'
-                        : 'text-signal-400'
-                  }`}
-                >
-                  {latestAlert.title}
-                </p>
-              </div>
-
-              <span
-                className={`rounded border px-2 py-0.5 text-[9px] font-bold uppercase tracking-widest ${
-                  latestAlert.alert_level === 'urgent'
-                    ? 'border-critical-600/50 bg-critical-500/10 text-critical-400'
-                    : latestAlert.alert_level === 'advisory'
-                      ? 'border-warning-600/50 bg-warning-500/10 text-warning-400'
-                      : 'border-signal-600/50 bg-signal-500/10 text-signal-400'
-                }`}
-              >
-                {latestAlert.alert_level}
-              </span>
-            </div>
-
-            <p className="text-[11px] leading-relaxed text-mist-300">
-              {latestAlert.message}
-            </p>
-
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <div className="rounded-lg border border-abyss-600/40 bg-abyss-950/60 p-2">
-                <p className="text-[9px] uppercase tracking-wider text-mist-600">Risk</p>
-                <p className="font-mono text-sm font-bold text-white">
-                  {latestAlert.risk_tier} · {Math.round(latestAlert.risk_score * 100)}
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-abyss-600/40 bg-abyss-950/60 p-2">
-                <p className="text-[9px] uppercase tracking-wider text-mist-600">Confidence</p>
-                <p className="font-mono text-sm font-bold text-white">
-                  {Math.round(latestAlert.confidence * 100)}%
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-abyss-600/40 bg-abyss-950/60 p-2">
-                <p className="text-[9px] uppercase tracking-wider text-mist-600">Modules</p>
-                <p className="font-mono text-sm font-bold text-white">
-                  {latestAlert.affected_modules.length}
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-abyss-600/40 bg-abyss-950/60 p-2">
-                <p className="text-[9px] uppercase tracking-wider text-mist-600">Alert ID</p>
-                <p className="font-mono text-sm font-bold text-white">
-                  #{latestAlert.id}
-                </p>
-              </div>
-            </div>
-
-            {latestAlert.affected_modules.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {latestAlert.affected_modules.map((module) => (
-                  <span
-                    key={module}
-                    className="rounded border border-abyss-600/50 bg-abyss-950/60 px-2 py-1 text-[9px] font-mono uppercase tracking-wide text-mist-400"
-                  >
-                    {module}
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-        </Card>
-      )}
-            {/* ── AI module status ── */}
-      {fusion && (
-        <Card>
-          <div className="mb-3 flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-white">AI Module Status</p>
-              <p className="text-[9px] uppercase tracking-widest text-mist-600">
-                Current Fusion inputs
-              </p>
-            </div>
-            <Link to="/fusion" className="text-[10px] text-signal-400 hover:text-signal-300">
-              Fusion Intelligence →
-            </Link>
-          </div>
-
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
-            {(
-              [
-                ['wave', 'WAVE AI'],
-                ['geomagnetic', 'GEOMAGNETIC AI'],
-                ['communication', 'COMMUNICATION AI'],
-                ['cv', 'COMPUTER VISION AI'],
-              ] as const
-            ).map(([moduleName, label]) => {
-              const module = fusion.moduleDetails.find((item) => item.module === moduleName)
-              const available = module?.available === true
-              const riskScore = module?.risk_score
-              const confidence = module?.confidence
-
-              const statusTone = available
-                ? riskScore != null && riskScore >= 0.7
-                  ? 'text-critical-400'
-                  : riskScore != null && riskScore >= 0.45
-                    ? 'text-warning-400'
-                    : 'text-signal-400'
-                : 'text-mist-500'
-
-              const statusDot = available
-                ? riskScore != null && riskScore >= 0.7
-                  ? 'bg-critical-500'
-                  : riskScore != null && riskScore >= 0.45
-                    ? 'bg-warning-500'
-                    : 'bg-signal-500'
-                : 'bg-mist-600'
-
-              return (
-                <div
-                  key={moduleName}
-                  className="rounded-lg border border-abyss-600/40 bg-abyss-950/60 p-3"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[9px] font-semibold uppercase tracking-widest text-mist-500">
-                      {label}
-                    </span>
-
-                    <span className={`flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider ${statusTone}`}>
-                      <span className={`h-1.5 w-1.5 rounded-full ${statusDot}`} />
-                      {available ? 'AVAILABLE' : 'UNAVAILABLE'}
-                    </span>
-                  </div>
-
-                  <div className="mt-3 flex items-end justify-between gap-3">
-                    <div>
-                      <p className={`font-mono text-lg font-bold ${statusTone}`}>
-                        {available && riskScore != null
-                          ? `${Math.round(riskScore * 100)}`
-                          : '—'}
-                      </p>
-                      <p className="text-[9px] uppercase tracking-wide text-mist-600">
-                        risk score
-                      </p>
-                    </div>
-
-                    <div className="text-right">
-                      <p className="font-mono text-sm font-bold text-white">
-                        {available && confidence != null
-                          ? `${Math.round(confidence * 100)}%`
-                          : '—'}
-                      </p>
-                      <p className="text-[9px] uppercase tracking-wide text-mist-600">
-                        confidence
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="mt-2 border-t border-abyss-700/40 pt-2">
-                    <p className="truncate text-[9px] text-mist-500" title={module?.raw_summary ?? ''}>
-                      {available
-                        ? module?.raw_summary ?? 'No module summary available'
-                        : module?.unavailable_reason ?? 'No current Fusion input'}
-                    </p>
-                  </div>
-
-                  {module?.is_preliminary && (
-                    <span className="mt-2 inline-block rounded border border-warning-600/40 bg-warning-500/5 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-widest text-warning-400">
-                      Preliminary
-                    </span>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-        </Card>
-      )}
 
       {/* ── Row 2: operational map + situation/sensors ── */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2" padded={false}>
           <div className="flex items-center justify-between px-4 pt-3">
             <p className="text-sm font-medium text-white">Operational View</p>
-            <span className="font-mono text-[9px] uppercase tracking-widest text-mist-600">
-              schematic — no positioning source in pipeline
-            </span>
+            <div className="flex items-center gap-3">
+              {mode === 'hardware' && (
+                <span className="font-mono text-[9px] uppercase tracking-widest text-mist-600">
+                  live sensor data
+                </span>
+              )}
+              {mode === 'simulation' && (
+                <span className="rounded border border-warning-600/40 bg-warning-500/10 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-widest text-warning-400">
+                  simulation
+                </span>
+              )}
+            </div>
           </div>
           <div className="p-3">
-            <OceanMap
-              headingDeg={headingDeg}
-              rollDeg={rollDeg}
-              pitchDeg={pitchDeg}
-              online={dState === 'live' || dState === 'stale'}
-              deviceLabel={HARDWARE_DEVICE_ID}
-              testMode={testActive}
-              hazards={hazards}
-            />
+            {mode === 'hardware' ? (
+              <OceanEnvironment
+                headingDeg={headingDeg}
+                rollDeg={rollDeg}
+                pitchDeg={pitchDeg}
+                online={online}
+                telemetryFresh={telemetryFresh}
+                dataMode="hardware"
+              />
+            ) : (
+              <div className="flex flex-col gap-3">
+                <OceanEnvironment
+                  headingDeg={null}
+                  rollDeg={null}
+                  pitchDeg={null}
+                  online
+                  telemetryFresh
+                  dataMode="simulation"
+                />
+                <div>
+                  <p className="mb-2 font-mono text-[9px] uppercase tracking-widest text-mist-600">
+                    Real hardware reference · separate from simulated hazards
+                  </p>
+                  <OceanMap
+                    headingDeg={headingDeg}
+                    rollDeg={rollDeg}
+                    pitchDeg={pitchDeg}
+                    online={online}
+                    telemetryFresh={telemetryFresh}
+                    deviceLabel={HARDWARE_DEVICE_ID}
+                    testMode={testActive}
+                    hazards={hazards}
+                  />
+                </div>
+              </div>
+            )}
+            {/* Compact sensor readout — real-time values from live telemetry */}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-abyss-700/50 px-4 py-2 font-mono text-[10px]">
+              <span className="text-mist-500">
+                HEADING{' '}
+                <span
+                  className={`font-bold ${headingDeg !== null && telemetryFresh ? 'text-signal-400' : 'text-mist-600'}`}
+                >
+                  {headingDeg !== null
+                    ? `${Math.round(((headingDeg % 360) + 360) % 360)
+                        .toString()
+                        .padStart(3, '0')}°`
+                    : '———'}
+                </span>
+              </span>
+              <span className="text-mist-500">
+                ROLL{' '}
+                <span
+                  className={`font-bold ${rollDeg !== null && telemetryFresh ? 'text-signal-400' : 'text-mist-600'}`}
+                >
+                  {rollDeg !== null ? `${rollDeg >= 0 ? '+' : ''}${rollDeg.toFixed(1)}°` : '———'}
+                </span>
+              </span>
+              <span className="text-mist-500">
+                PITCH{' '}
+                <span
+                  className={`font-bold ${pitchDeg !== null && telemetryFresh ? 'text-signal-400' : 'text-mist-600'}`}
+                >
+                  {pitchDeg !== null ? `${pitchDeg >= 0 ? '+' : ''}${pitchDeg.toFixed(1)}°` : '———'}
+                </span>
+              </span>
+              <span className="ml-auto text-mist-600">
+                Motion: {telemetryFresh ? 'NORMAL' : 'FROZEN'}
+              </span>
+            </div>
           </div>
         </Card>
 
         <div className="flex flex-col gap-4">
           {/* Current situation */}
           <div className={`rounded-xl border p-4 transition-colors duration-500 ${situationTone}`}>
-            <p className={`flex items-center gap-2 text-sm font-bold tracking-wide ${situationText}`}>
+            <p
+              className={`flex items-center gap-2 text-sm font-bold tracking-wide ${situationText}`}
+            >
               <span aria-hidden>{situation.icon}</span>
               {situation.title}
             </p>
@@ -829,7 +951,9 @@ export function DashboardPage() {
               name="MPU6050"
               state={
                 !telemetryAvailable(dState)
-                  ? dState === 'waiting' ? 'WAITING' : 'OFFLINE'
+                  ? dState === 'waiting'
+                    ? 'WAITING'
+                    : 'OFFLINE'
                   : sensorMpu === 'ok'
                     ? 'ONLINE'
                     : sensorMpu === 'initializing'
@@ -839,10 +963,12 @@ export function DashboardPage() {
               detail="accelerometer · gyroscope"
             />
             <SensorRow
-              name="HMC5883L"
+              name="QMC5883L"
               state={
                 !telemetryAvailable(dState)
-                  ? dState === 'waiting' ? 'WAITING' : 'OFFLINE'
+                  ? dState === 'waiting'
+                    ? 'WAITING'
+                    : 'OFFLINE'
                   : sensorMag === 'ok'
                     ? 'ONLINE'
                     : sensorMag === 'initializing'
@@ -851,10 +977,31 @@ export function DashboardPage() {
               }
               detail={headingDeg !== null ? `heading ${Math.round(headingDeg)}°` : 'magnetometer'}
             />
-            <SensorRow name="ESP32" state={dState === 'live' ? 'ONLINE' : dState === 'waiting' ? 'WAITING' : DEVICE_STATE_LABEL[dState] as 'OFFLINE' | 'STALE'} detail={formatAge(status?.secondsSinceLastSeen)} />
+            <SensorRow
+              name="ESP32"
+              state={
+                dState === 'live'
+                  ? 'ONLINE'
+                  : dState === 'waiting'
+                    ? 'WAITING'
+                    : (DEVICE_STATE_LABEL[dState] as 'OFFLINE' | 'STALE')
+              }
+              detail={formatAge(status?.secondsSinceLastSeen)}
+            />
             <SensorRow
               name="TELEMETRY"
-              state={dState === 'live' ? 'LIVE' : dState === 'waiting' ? 'WAITING' : dState === 'stale' ? 'STALE' : 'OFFLINE'}
+              state={
+                dState === 'live'
+                  ? status?.secondsSinceLastSeen != null &&
+                    status.secondsSinceLastSeen > STALE_AFTER_S
+                    ? 'STALE'
+                    : 'LIVE'
+                  : dState === 'waiting'
+                    ? 'WAITING'
+                    : dState === 'stale'
+                      ? 'STALE'
+                      : 'OFFLINE'
+              }
               detail={status?.lastTelemetry ? `seq ${status.lastTelemetry.sequence}` : undefined}
             />
           </Card>
@@ -872,7 +1019,10 @@ export function DashboardPage() {
                   Test Mode
                 </span>
               )}
-              <Link to="/data/communication" className="text-[10px] text-signal-400 hover:text-signal-300">
+              <Link
+                to="/data/communication"
+                className="text-[10px] text-signal-400 hover:text-signal-300"
+              >
                 Details →
               </Link>
             </div>
@@ -901,7 +1051,10 @@ export function DashboardPage() {
                   {commClass?.label ?? 'DATA UNAVAILABLE'}
                 </span>
                 <span className="ml-auto font-mono text-[10px] text-mist-500">
-                  Last packet: {stats.lastSeen ? formatAge((now - new Date(stats.lastSeen).getTime()) / 1000) : '—'}
+                  Last packet:{' '}
+                  {stats.lastSeen
+                    ? formatAge((now - new Date(stats.lastSeen).getTime()) / 1000)
+                    : '—'}
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -911,9 +1064,14 @@ export function DashboardPage() {
                   ['Lost', stats.packetsLost],
                   ['Loss', `${stats.packetLossPct.toFixed(1)}%`],
                 ].map(([k, v]) => (
-                  <div key={k as string} className="rounded-lg border border-abyss-600/40 bg-abyss-950/60 p-2">
+                  <div
+                    key={k as string}
+                    className="rounded-lg border border-abyss-600/40 bg-abyss-950/60 p-2"
+                  >
                     <p className="text-[9px] uppercase tracking-wider text-mist-600">{k}</p>
-                    <p className={`font-mono text-base font-bold ${(k === 'Lost' && typeof v === 'number' && v > 0) || k === 'Loss' ? (stats.packetLossPct > 20 ? 'text-critical-400' : stats.packetLossPct > 5 ? 'text-warning-400' : 'text-white') : 'text-white'}`}>
+                    <p
+                      className={`font-mono text-base font-bold ${(k === 'Lost' && typeof v === 'number' && v > 0) || k === 'Loss' ? (stats.packetLossPct > 20 ? 'text-critical-400' : stats.packetLossPct > 5 ? 'text-warning-400' : 'text-white') : 'text-white'}`}
+                    >
                       {v}
                     </p>
                   </div>
@@ -922,15 +1080,24 @@ export function DashboardPage() {
             </>
           ) : (
             <p className="py-6 text-center text-xs text-mist-600">
-              {packetQuery.isLoading ? 'Connecting to communication telemetry…' : 'Communication data unavailable'}
+              {packetQueryLoading
+                ? 'Connecting to communication telemetry…'
+                : 'Communication data unavailable'}
             </p>
           )}
+        </Card>
+
+        {/* Simulation controls — Step 3 hazard management */}
+        <Card>
+          <SimControls />
         </Card>
 
         <Card>
           <div className="mb-2 flex items-center justify-between">
             <p className="text-sm font-medium text-white">Sentinel Events</p>
-            <span className="font-mono text-[9px] uppercase tracking-widest text-mist-600">this session</span>
+            <span className="font-mono text-[9px] uppercase tracking-widest text-mist-600">
+              this session
+            </span>
           </div>
           <SentinelEvents events={events} />
         </Card>

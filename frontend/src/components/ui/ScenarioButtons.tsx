@@ -1,3 +1,5 @@
+import { speakForScenarioLevel } from '@/hooks/useVoiceAlerts'
+
 interface ScenarioButtonsProps<T extends string> {
   levels: readonly T[]
   onSelect: (level: T) => void
@@ -18,7 +20,10 @@ export function ScenarioButtons<T extends string>({ levels, onSelect }: Scenario
         <button
           key={level}
           type="button"
-          onClick={() => onSelect(level)}
+          onClick={() => {
+            speakForScenarioLevel(level)
+            onSelect(level)
+          }}
           className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${LEVEL_STYLE[level] ?? ''}`}
         >
           {level}
