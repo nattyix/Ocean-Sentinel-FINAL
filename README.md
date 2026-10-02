@@ -1,6 +1,6 @@
 <div align="center">
 
-#  Ocean Sentinel
+# 🌊 Ocean Sentinel
 
 ### Multi-modal, explainable AI for maritime risk monitoring
 
