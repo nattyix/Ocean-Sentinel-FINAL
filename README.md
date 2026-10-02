@@ -154,5 +154,7 @@ tests/       integration tests
 - [ ] Sea trials of the ESP32 node
 
 ## 👥 Authors & licence
-
-Limnisha Changkakati and team. Released under the [MIT License](LICENSE).
+NATALIA MATHEWS 
+PREMA MALIPATIL
+LIMNISHA CHANGKAKATI 
+Released under the [MIT License](LICENSE).
