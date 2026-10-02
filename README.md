@@ -153,8 +153,10 @@ tests/       integration tests
 - [ ] Learned fusion weights
 - [ ] Sea trials of the ESP32 node
 
-## 👥 Authors & licence
-NATALIA MATHEWS 
-PREMA MALIPATIL
-LIMNISHA CHANGKAKATI 
+## 👥 Authors & Licence
+
+- NATALIA MATHEWS
+- PREMA MALIPATIL
+- LIMNISHA CHANGKAKATI
+
 Released under the [MIT License](LICENSE).
