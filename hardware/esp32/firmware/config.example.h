@@ -4,7 +4,8 @@
 // firmware.ino from the Arduino IDE (Board: "ESP32 Dev Module").
 //
 // config.h is machine-local and excluded from git; do NOT commit real
-// Wi-Fi credentials. See hardware/esp32/README.md for wiring/flashing.
+// Wi-Fi credentials or the device token. See hardware/esp32/README.md for
+// wiring/flashing instructions.
 
 #pragma once
 
@@ -13,16 +14,67 @@ const char* WIFI_SSID = "YourNetworkName";
 const char* WIFI_PASSWORD = "YourNetworkPassword";
 
 // --- Ocean Sentinel backend -------------------------------------------
-// Address of the machine running `uvicorn app.main:app` (the laptop hosting
-// the backend during the demo). Use the LAN IP, not "localhost", when the
-// ESP32 is on the same Wi-Fi network.
-const char* BACKEND_HOST = "192.168.1.100";
-const int BACKEND_PORT = 8000;
+//
+// CLOUD (default): BACKEND_HOST is the hostname Render gave your service,
+// e.g. "ocean-sentinel-xxxx.onrender.com" — no scheme, no trailing slash.
+// The device then talks HTTPS to port 443 and needs no laptop at all.
+//
+// LOCAL DEMO (optional): comment out USE_HTTPS, set BACKEND_HOST to the LAN
+// IP of the machine running uvicorn, and set BACKEND_PORT to 8000.
+#define USE_HTTPS1
+const char* BACKEND_HOST = "your-service.onrender.com";
+const int BACKEND_PORT = 443;
 const char* API_PREFIX = "/api/v1";
+
+// --- Device credential -------------------------------------------------
+// Must equal DEVICE_TOKEN on the backend (Render -> ocean-sentinel ->
+// Environment). Sent as the X-Device-Token header on telemetry, command
+// polls and command acks; the backend rejects them without it. Set "" only
+// when pointing at an unauthenticated local backend.
+const char* DEVICE_TOKEN = "paste-device-token-here";
+
+// --- TLS root CA -------------------------------------------------------
+// Verifies the backend's HTTPS certificate. Render uses Let's Encrypt, so
+// the ISRG Root X1 certificate below is correct as-is. Refresh it any time
+// with:  curl -s https://letsencrypt.org/certs/isrgrootx1.pem
+// Leave empty only for debugging: TLS stays encrypted but is NOT verified.
+static const char* ROOT_CA = R"PEM(
+-----BEGIN CERTIFICATE-----
+MIIFazCCA1OgAwIBAgIRAIIQz7DSQONZRGPgu2OCiwAwDQYJKoZIhvcNAQELBQAw
+TzELMAkGA1UEBhMCVVMxKTAnBgNVBAoTIEludGVybmV0IFNlY3VyaXR5IFJlc2Vh
+cmNoIEdyb3VwMRUwEwYDVQQDEwxJU1JHIFJvb3QgWDEwHhcNMTUwNjA0MTEwNDM4
+WhcNMzUwNjA0MTEwNDM4WjBPMQswCQYDVQQGEwJVUzEpMCcGA1UEChMgSW50ZXJu
+ZXQgU2VjdXJpdHkgUmVzZWFyY2ggR3JvdXAxFTATBgNVBAMTDElTUkcgUm9vdCBY
+MTCCAiIwDQYJKoZIhvcNAQEBBQADggIPADCCAgoCggIBAK3oJHP0FDfzm54rVygc
+h77ct984kIxuPOZXoHj3dcKi/vVqbvYATyjb3miGbESTtrFj/RQSa78f0uoxmyF+
+0TM8ukj13Xnfs7j/EvEhmkvBioZxaUpmZmyPfjxwv60pIgbz5MDmgK7iS4+3mX6U
+A5/TR5d8mUgjU+g4rk8Kb4Mu0UlXjIB0ttov0DiNewNwIRt18jA8+o+u3dpjq+sW
+T8KOEUt+zwvo/7V3LvSye0rgTBIlDHCNAymg4VMk7BPZ7hm/ELNKjD+Jo2FR3qyH
+B5T0Y3HsLuJvW5iB4YlcNHlsdu87kGJ55tukmi8mxdAQ4Q7e2RCOFvu396j3x+UC
+B5iPNgiV5+I3lg02dZ77DnKxHZu8A/lJBdiB3QW0KtZB6awBdpUKD9jf1b0SHzUv
+KBds0pjBqAlkd25HN7rOrFleaJ1/ctaJxQZBKT5ZPt0m9STJEadao0xAH0ahmbWn
+OlFuhjuefXKnEgV4We0+UXgVCwOPjdAvBbI+e0ocS3MFEvzG6uBQE3xDk3SzynTn
+jh8BCNAw1FtxNrQHusEwMFxIt4I7mKZ9YIqioymCzLq9gwQbooMDQaHWBfEbwrbw
+qHyGO0aoSCqI3Haadr8faqU9GY/rOPNk3sgrDQoo//fb4hVC1CLQJ13hef4Y53CI
+rU7m2Ys6xt0nUW7/vGT1M0NPAgMBAAGjQjBAMA4GA1UdDwEB/wQEAwIBBjAPBgNV
+HRMBAf8EBTADAQH/MB0GA1UdDgQWBBR5tFnme7bl5AFzgAiIyBpY9umbbjANBgkq
+hkiG9w0BAQsFAAOCAgEAVR9YqbyyqFDQDLHYGmkgJykIrGF1XIpu+ILlaS/V9lZL
+ubhzEFnTIZd+50xx+7LSYK05qAvqFyFWhfFQDlnrzuBZ6brJFe+GnY+EgPbk6ZGQ
+3BebYhtF8GaV0nxvwuo77x/Py9auJ/GpsMiu/X1+mvoiBOv/2X/qkSsisRcOj/KK
+NFtY2PwByVS5uCbMiogziUwthDyC3+6WVwW6LLv3xLfHTjuCvjHIInNzktHCgKQ5
+ORAzI4JMPJ+GslWYHb4phowim57iaztXOoJwTdwJx4nLCgdNbOhdjsnvzqvHu7Ur
+TkXWStAmzOVyyghqpZXjFaH3pO3JLF+l+/+sKAIuvtd7u+Nxe5AW0wdeRlN8NwdC
+jNPElpzVmbUq4JUagEiuTDkHzsxHpFKVK7q4+63SM1N95R1NbdWhscdCb+ZAJzVc
+oyi3B43njTOQ5yOf+1CceWxG1bQVs5ZufpsMljq4Ui0/1lvh+wjChP4kqKOJ2qxq
+4RgqsahDYVvTH9w7jXbyLeiNdd8XM2w9U/t7y0Ff/9yi0GE44Za4rF2LN9d11TPA
+mRGunUHBcnWEvgJBQl9nJEiU0Zsnvgc/ubhPgXRR4Xq37Z0j4r7g1SgEEzwxA57d
+emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
+-----END CERTIFICATE-----
+)PEM";
 
 // --- Device identity ---------------------------------------------------
 const char* DEVICE_ID = "esp32-001";
-const char* FIRMWARE_VERSION = "1.0.0";
+const char* FIRMWARE_VERSION = "1.1.0";
 
 // --- Timing (milliseconds) --------------------------------------------
 const unsigned long TELEMETRY_INTERVAL_MS = 2000;    // heartbeat / sensor push

@@ -1,0 +1,19 @@
+# Build context is the repository root (see deploy/Dockerfile).
+.git
+.github
+**/node_modules
+**/dist
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
+**/.venv
+backend/.env
+frontend/.env
+frontend/.env.local
+hardware/esp32/firmware/config.h
+hardware/esp32/firmware/config.h.*
+*.log
+docs
+datasets
+Screenshots

@@ -9,8 +9,11 @@ IP, not 127.0.0.1).
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api.v1.router import api_router
 from app.core.config import get_settings
@@ -21,6 +24,37 @@ from app.services.automatic_runner import create_runner
 from app.services.fusion.auto_inference import get_worker
 
 logger = get_logger(__name__)
+
+
+def _mount_frontend(app: FastAPI, dist: Path) -> None:
+    """Serve the built React dashboard from "/" so ONE URL covers API + UI.
+
+    Cloud deployments (see deploy/Dockerfile) build the frontend into
+    FRONTEND_DIST and point the ESP32 and the browser at the same public HTTPS
+    origin. Registered AFTER the API router, so every /api/v1 route keeps
+    precedence; unmatched paths fall back to index.html for client routing.
+    """
+
+    index = dist / "index.html"
+    if not index.is_file():
+        logger.warning("FRONTEND_DIST %s contains no index.html; dashboard not served", dist)
+        return
+
+    assets = dist / "assets"
+    if assets.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets), name="static-assets")
+
+    dist_root = dist.resolve()
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def spa_fallback(full_path: str) -> FileResponse:
+        if full_path:
+            candidate = (dist / full_path).resolve()
+            if candidate.is_file() and dist_root in candidate.parents:
+                return FileResponse(candidate)
+        return FileResponse(index, headers={"Cache-Control": "no-cache"})
+
+    logger.info("Serving dashboard from %s", dist)
 
 
 @asynccontextmanager
@@ -71,6 +105,9 @@ def create_app() -> FastAPI:
     register_middleware(app)
     register_exception_handlers(app)
     app.include_router(api_router, prefix=settings.api_v1_prefix)
+
+    if settings.frontend_dist is not None:
+        _mount_frontend(app, settings.frontend_dist)
 
     return app
 

@@ -1,0 +1,51 @@
+# Render blueprint — deploys Ocean Sentinel as ONE web service + ONE managed
+# database, giving a single public HTTPS URL that serves both the dashboard
+# and the API. The ESP32 points at the same origin.
+#
+#   Render Dashboard -> New -> Blueprint -> pick this repository
+#
+# The Docker image applies Alembic migrations on start-up, so schema changes
+# ship with every deploy. autoDeploy rebuilds on every push to main.
+
+services:
+  - type: web
+    name: ocean-sentinel
+    runtime: docker
+    dockerfilePath: ./deploy/Dockerfile
+    dockerContext: ./
+    # 2 GB RAM. The CV engine loads MobileNetV2 via PyTorch, which does not fit
+    # in the 512 MB Starter instance — use Starter only if you disable CV.
+    plan: standard
+    # MUST stay 1: each instance runs the ingestion runner and the
+    # telemetry->inference worker in-process, so scaling out would duplicate
+    # AI inference for the same telemetry record.
+    numInstances: 1
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ocean-sentinel-db
+          property: connectionString
+      - key: DEVICE_TOKEN
+        generateValue: true
+      - key: FRONTEND_DIST
+        value: /app/frontend_dist
+      # Same-origin dashboard needs no CORS. Only add your dashboard origin
+      # here if you ever host the UI on a different domain.
+      - key: CORS_ALLOW_ORIGINS
+        sync: false
+
+databases:
+  - name: ocean-sentinel-db
+    # Render's managed PostgreSQL 16, with automatic daily backups.
+    plan: starter
+    # Only the web service may connect; the database gets no public endpoint.
+    ipAllowList: []
+    databaseName: ocean_sentinel
