@@ -7,10 +7,28 @@ os.environ calls.
 """
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, PostgresDsn, RedisDsn
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def normalize_database_url(url: str) -> str:
+    """Make a managed-database URL usable by SQLAlchemy + psycopg 3.
+
+    Hosts such as Render, Heroku, Neon and Supabase hand out `postgres://`
+    URLs, while psycopg 3 only accepts `postgresql://` — and SQLAlchemy wants
+    an explicit driver (`postgresql+psycopg`). Anything already carrying a
+    driver suffix is returned untouched.
+    """
+
+    url = url.strip()
+    if url.startswith("postgres://"):
+        url = "postgresql+psycopg://" + url.removeprefix("postgres://")
+    elif url.startswith("postgresql://") and "+psycopg" not in url:
+        url = "postgresql+psycopg://" + url.removeprefix("postgresql://")
+    return url
 
 
 class Settings(BaseSettings):
@@ -25,6 +43,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
+        populate_by_name=True,
     )
 
     # --- General ---
@@ -49,6 +68,22 @@ class Settings(BaseSettings):
     postgres_host: str = "localhost"
     postgres_port: int = 5432
     postgres_db: str = "ocean_sentinel"
+    # Managed-database URL (e.g. Render/Neon/Supabase) supplied as DATABASE_URL.
+    # When set it wins over the discrete POSTGRES_* fields above.
+    database_url_override: str | None = Field(default=None, validation_alias="DATABASE_URL")
+
+    # --- Device authentication (ESP32 -> cloud) ---
+    # Shared secret the ESP32 must present in the X-Device-Token header when it
+    # calls the device-facing endpoints (telemetry, command poll, command ack).
+    # Empty (the development default) disables the check so local demos and the
+    # SQLite-backed test suite keep working; production MUST set this.
+    device_token: str = ""
+
+    # --- Static frontend (single-URL deployments) ---
+    # When this directory exists the app serves the built React dashboard from
+    # "/" alongside the API, so one public HTTPS URL is enough. Unset/absent in
+    # development, where Vite serves the dashboard separately.
+    frontend_dist: Path | None = None
 
     # --- Redis (configuration only in Sprint 1; no live usage yet) ---
     redis_host: str = "localhost"
@@ -89,6 +124,8 @@ class Settings(BaseSettings):
 
     @property
     def database_url(self) -> str:
+        if self.database_url_override:
+            return normalize_database_url(self.database_url_override)
         dsn = PostgresDsn.build(
             scheme="postgresql+psycopg",
             username=self.postgres_user,

@@ -8,6 +8,11 @@ Communication is plain REST over the same API prefix as everything else:
 - backend -> ESP32:  GET  /hardware/status (device + sensor health)
 - admin/demo:        POST /hardware/command (push an explicit risk-driven command)
 
+In cloud deployments the endpoint is HTTPS and the three ESP32-facing routes
+(telemetry, command poll, command ack) require the `X-Device-Token` header —
+see `app.api.v1.dependencies.require_device_token`. The check is inert while
+`DEVICE_TOKEN` is unset, which is how local development keeps working.
+
 The ESP32 polls instead of maintaining a server-pushed channel because that is
 the most failure-tolerant transport for a demo (a dropped request simply
 re-polls), and it matches the REST-only architecture used everywhere else in
@@ -19,6 +24,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
+from app.api.v1.dependencies import require_device_token
 from app.core.config import get_settings
 from app.core.exceptions import NotFoundError
 from app.db.session import get_db
@@ -46,7 +52,11 @@ router = APIRouter(prefix="/hardware", tags=["hardware"])
     status_code=201,
     summary="ESP32 pushes sensor telemetry (heartbeat)",
 )
-def post_telemetry(payload: TelemetryRequest, db: Session = Depends(get_db)) -> TelemetryAck:
+def post_telemetry(
+    payload: TelemetryRequest,
+    db: Session = Depends(get_db),
+    _: None = Depends(require_device_token),
+) -> TelemetryAck:
     return service.record_telemetry(db, payload)
 
 
@@ -80,7 +90,11 @@ def post_command(request: CommandRequest, db: Session = Depends(get_db)) -> Comm
 
 
 @router.get("/command", response_model=CommandOut, summary="Latest command for the ESP32 to apply")
-def get_command(device_id: str, db: Session = Depends(get_db)) -> CommandOut:
+def get_command(
+    device_id: str,
+    db: Session = Depends(get_db),
+    _: None = Depends(require_device_token),
+) -> CommandOut:
     command = service.get_latest_command(db, device_id)
     if command is None:
         raise NotFoundError(f"No commands issued for device {device_id!r} yet.")
@@ -100,7 +114,11 @@ def get_command_by_id(device_id: str, command_id: int, db: Session = Depends(get
     response_model=CommandOut,
     summary="ESP32 confirms it applied a command",
 )
-def ack_command(payload: CommandAckRequest, db: Session = Depends(get_db)) -> CommandOut:
+def ack_command(
+    payload: CommandAckRequest,
+    db: Session = Depends(get_db),
+    _: None = Depends(require_device_token),
+) -> CommandOut:
     command = service.ack_command(db, payload)
     if command is None:
         raise NotFoundError(f"No command {payload.command_id} for device {payload.device_id!r}.")

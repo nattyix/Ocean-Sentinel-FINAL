@@ -20,6 +20,7 @@
 #include <ArduinoJson.h>
 #include <HTTPClient.h>
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 #include <Wire.h>
 
 #include "config.h"
@@ -304,10 +305,51 @@ void runActuatorSelfTest() {
 
 // ---------------------------------------------------------------------------
 // Backend client (plain REST — matches the Ocean Sentinel architecture).
+//
+// Cloud deployments terminate TLS at the platform (Render serves HTTPS on
+// port 443), so when USE_HTTPS is defined the requests go through one
+// persistent WiFiClientSecure configured with the platform's root CA, and
+// every device-facing call carries the X-Device-Token secret the backend
+// requires. Sensor drivers and the device identity are unchanged.
 // ---------------------------------------------------------------------------
 
+#ifdef USE_HTTPS
+WiFiClientSecure secureTlsClient;
+
+void backendTlsBegin() {
+  if (ROOT_CA[0] != '\0') {
+    secureTlsClient.setCACert(ROOT_CA);
+    Serial.println("[tls] root CA loaded; certificate verification ON");
+  } else {
+    // Last resort so the node still boots if the CA block was not filled in.
+    secureTlsClient.setInsecure();
+    Serial.println("[tls] WARNING: ROOT_CA empty — TLS encryption ON, verification OFF");
+  }
+}
+#endif
+
+/** Open an HTTP(S) request on the shared backend base URL. */
+void backendBegin(HTTPClient& http, const String& url) {
+  http.setConnectTimeout(5000);
+  http.setTimeout(8000);
+#ifdef USE_HTTPS
+  http.begin(secureTlsClient, url);
+#else
+  http.begin(url);
+#endif
+}
+
+/** Attach the device credential (no-op when none is configured). */
+void backendAuth(HTTPClient& http) {
+  if (DEVICE_TOKEN[0] != '\0') http.addHeader("X-Device-Token", DEVICE_TOKEN);
+}
+
 String backendBase() {
+#ifdef USE_HTTPS
+  return String("https://") + BACKEND_HOST + ":" + BACKEND_PORT + API_PREFIX;
+#else
   return String("http://") + BACKEND_HOST + ":" + BACKEND_PORT + API_PREFIX;
+#endif
 }
 
 unsigned long lastTelemetryMs = 0;
@@ -381,9 +423,8 @@ bool postTelemetry(unsigned long seq) {
   serializeJson(doc, payload);
 
   HTTPClient http;
-  http.setConnectTimeout(3000);
-  http.setTimeout(5000);
-  http.begin(backendBase() + "/hardware/telemetry");
+  backendBegin(http, backendBase() + "/hardware/telemetry");
+  backendAuth(http);
   http.addHeader("Content-Type", "application/json");
   int code = http.POST(payload);
   bool ok = (code == 201 || code == 200);
@@ -402,9 +443,8 @@ bool retryPendingAck() {
   serializeJson(ack, payload);
 
   HTTPClient http;
-  http.setConnectTimeout(3000);
-  http.setTimeout(5000);
-  http.begin(backendBase() + "/hardware/command/ack");
+  backendBegin(http, backendBase() + "/hardware/command/ack");
+  backendAuth(http);
   http.addHeader("Content-Type", "application/json");
   int code = http.POST(payload);
   http.end();
@@ -421,9 +461,8 @@ bool retryPendingAck() {
 
 bool pollCommand() {
   HTTPClient http;
-  http.setConnectTimeout(3000);
-  http.setTimeout(5000);
-  http.begin(backendBase() + "/hardware/command?device_id=" + DEVICE_ID);
+  backendBegin(http, backendBase() + "/hardware/command?device_id=" + DEVICE_ID);
+  backendAuth(http);
   int code = http.GET();
   if (code != 200) {
     http.end();
@@ -574,6 +613,13 @@ void setup() {
 
   magOk = magBegin();
   Serial.printf("[mag] %s (%s)\n", magOk ? "magnetometer OK" : "magnetometer unavailable", magModel.c_str());
+
+#ifdef USE_HTTPS
+  backendTlsBegin();
+#endif
+  Serial.printf("[net] device=%s endpoint=%s auth=%s\n",
+                DEVICE_ID, backendBase().c_str(),
+                DEVICE_TOKEN[0] != '\0' ? "token" : "none");
 
   connectWifi();
 }
