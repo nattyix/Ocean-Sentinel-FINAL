@@ -21,7 +21,7 @@ const char* WIFI_PASSWORD = "YourNetworkPassword";
 //
 // LOCAL DEMO (optional): comment out USE_HTTPS, set BACKEND_HOST to the LAN
 // IP of the machine running uvicorn, and set BACKEND_PORT to 8000.
-#define USE_HTTPS1
+#define USE_HTTPS 1
 const char* BACKEND_HOST = "your-service.onrender.com";
 const int BACKEND_PORT = 443;
 const char* API_PREFIX = "/api/v1";
