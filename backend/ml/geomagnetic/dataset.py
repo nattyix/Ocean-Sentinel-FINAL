@@ -174,7 +174,7 @@ def _parse_noaa_kp_file(path: Path) -> pd.DataFrame:
     Each value represents a consecutive 3-hour UTC interval.
     """
 
-    records: list[dict] = []
+    records: list[dict[str, pd.Timestamp | float]] = []
 
     date_pattern = re.compile(
         r"^\d{4}\s+\d{2}\s+\d{2}"

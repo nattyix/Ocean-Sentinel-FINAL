@@ -11,6 +11,7 @@ constraint.
 from __future__ import annotations
 
 import logging
+from typing import cast
 
 import torch
 from torch import nn
@@ -62,7 +63,7 @@ def build_model(
         n_classes,
     )
 
-    return model
+    return cast(nn.Module, model)
 
 
 def train_one_epoch(
