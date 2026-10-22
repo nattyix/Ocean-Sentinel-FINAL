@@ -5,8 +5,8 @@ this package) and SQLAlchemy resolving the string-based relationship()
 forward references between modules (e.g. SensorMetadata <-> WaveMeasurement).
 """
 
-from app.models.anomaly import AnomalyEvent, PredictionHistory
 from app.models.alert import AlertRecord
+from app.models.anomaly import AnomalyEvent, PredictionHistory
 from app.models.communication import CommunicationEvent, CommunicationFeature
 from app.models.fusion import FusionResultRecord
 from app.models.geomagnetic import GeomagneticFeature, GeomagneticMeasurement

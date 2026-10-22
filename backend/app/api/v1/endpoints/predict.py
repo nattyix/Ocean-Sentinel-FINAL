@@ -68,9 +68,7 @@ def predict_wave_live(
 
         payload, metadata = result
 
-        prediction = wave_engine.predict(
-            WavePredictionRequest(**payload)
-        )
+        prediction = wave_engine.predict(WavePredictionRequest(**payload))
 
         return {
             **prediction.model_dump(by_alias=True),
@@ -80,9 +78,7 @@ def predict_wave_live(
             "observationTimestamp": metadata["observation_timestamp"],
             "dataAgeSeconds": metadata["data_age_seconds"],
             "dataStatus": metadata["data_status"],
-            "freshnessThresholdSeconds": metadata[
-                "freshness_threshold_seconds"
-            ],
+            "freshnessThresholdSeconds": metadata["freshness_threshold_seconds"],
         }
 
     except ModelNotTrainedError as exc:
@@ -112,15 +108,19 @@ def predict_magnetic_live(
     db: Session = Depends(get_db),
 ) -> GeomagneticPredictionResponse:
     try:
-        measurements = db.execute(
-            select(GeomagneticMeasurement)
-            .where(
-                GeomagneticMeasurement.source == "INTERMAGNET-BGS",
-                GeomagneticMeasurement.is_fixture.is_(False),
+        measurements = (
+            db.execute(
+                select(GeomagneticMeasurement)
+                .where(
+                    GeomagneticMeasurement.source == "INTERMAGNET-BGS",
+                    GeomagneticMeasurement.is_fixture.is_(False),
+                )
+                .order_by(GeomagneticMeasurement.timestamp.desc())
+                .limit(60)
             )
-            .order_by(GeomagneticMeasurement.timestamp.desc())
-            .limit(60)
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
 
         measurements = list(reversed(measurements))
 
@@ -164,15 +164,19 @@ def predict_network_live(
     db: Session = Depends(get_db),
 ) -> CommunicationPredictionResponse:
     try:
-        events = db.execute(
-            select(CommunicationEvent)
-            .where(CommunicationEvent.station_id == station_id)
-            .order_by(
-                CommunicationEvent.timestamp.desc(),
-                CommunicationEvent.id.desc(),
+        events = (
+            db.execute(
+                select(CommunicationEvent)
+                .where(CommunicationEvent.station_id == station_id)
+                .order_by(
+                    CommunicationEvent.timestamp.desc(),
+                    CommunicationEvent.id.desc(),
+                )
+                .limit(20)
             )
-            .limit(20)
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
 
         events = list(reversed(events))
 
@@ -226,9 +230,7 @@ def predict_network_live(
             reliability_score=latest_features["reliability_score"],
             rolling_dropout_rate=latest_features["rolling_dropout_rate"],
             message_interval_s=latest_features["message_interval_s"],
-            message_interval_deviation_s=latest_features[
-                "message_interval_deviation_s"
-            ],
+            message_interval_deviation_s=latest_features["message_interval_deviation_s"],
         )
 
         return communication_engine.predict(request)

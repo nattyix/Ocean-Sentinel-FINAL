@@ -55,5 +55,4 @@ class CommunicationFeature(Base):
         nullable=True,
     )
 
-
     feature_version: Mapped[str] = mapped_column(String(16), default="v1")

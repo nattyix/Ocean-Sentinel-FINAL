@@ -179,9 +179,7 @@ def run_fusion(request: FusionPredictRequest) -> FusionResult:
     consistency_result = calculate_consistency(contributions)
 
     # Convert the internal dataclass into the Pydantic response schema.
-    consistency = FusionConsistency.model_validate(
-        asdict(consistency_result)
-    )
+    consistency = FusionConsistency.model_validate(asdict(consistency_result))
 
     overall_risk = risk_score_to_tier(outcome.risk_score)
 
@@ -205,9 +203,7 @@ def run_fusion(request: FusionPredictRequest) -> FusionResult:
     trend = compute_trend(timeline)
 
     affected_modules = [
-        c.module
-        for c in contributions
-        if c.available and (c.risk_score or 0) >= 0.6
+        c.module for c in contributions if c.available and (c.risk_score or 0) >= 0.6
     ]
 
     elapsed_ms = (time.perf_counter() - started) * 1000

@@ -28,8 +28,7 @@ def test_requires_complete_60_observation_window() -> None:
     t0 = datetime(2023, 1, 1, tzinfo=UTC)
 
     measurements = [
-        Measurement(t0 + timedelta(minutes=i), 51_000.0)
-        for i in range(ROLLING_WINDOW - 1)
+        Measurement(t0 + timedelta(minutes=i), 51_000.0) for i in range(ROLLING_WINDOW - 1)
     ]
 
     assert build_geomagnetic_model_features(measurements) is None
@@ -69,15 +68,9 @@ def test_builds_exact_nine_model_features() -> None:
 def test_rejects_observation_gap() -> None:
     t0 = datetime(2023, 1, 1, tzinfo=UTC)
 
-    measurements = [
-        Measurement(t0 + timedelta(minutes=i), 51_000.0)
-        for i in range(30)
-    ]
+    measurements = [Measurement(t0 + timedelta(minutes=i), 51_000.0) for i in range(30)]
 
-    measurements.extend(
-        Measurement(t0 + timedelta(minutes=31 + i), 51_000.0)
-        for i in range(30)
-    )
+    measurements.extend(Measurement(t0 + timedelta(minutes=31 + i), 51_000.0) for i in range(30))
 
     assert build_geomagnetic_model_features(measurements) is None
 
@@ -104,8 +97,7 @@ def test_rolling_features_use_trailing_60_observations() -> None:
     t0 = datetime(2023, 1, 1, tzinfo=UTC)
 
     measurements = [
-        Measurement(t0 + timedelta(minutes=i), 51_000.0)
-        for i in range(ROLLING_WINDOW - 1)
+        Measurement(t0 + timedelta(minutes=i), 51_000.0) for i in range(ROLLING_WINDOW - 1)
     ]
     measurements.append(
         Measurement(

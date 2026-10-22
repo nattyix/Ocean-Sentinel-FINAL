@@ -10,8 +10,6 @@ ml.geomagnetic.dataset:
 
 from __future__ import annotations
 
-from datetime import datetime
-
 from app.models.geomagnetic import GeomagneticMeasurement
 from ml.geomagnetic.dataset import FEATURE_COLUMNS
 
@@ -33,7 +31,7 @@ def build_geomagnetic_model_features(
     ordered = sorted(measurements, key=lambda row: row.timestamp)
     window = ordered[-ROLLING_WINDOW:]
 
-    for previous, current in zip(window, window[1:]):
+    for previous, current in zip(window, window[1:], strict=False):
         elapsed = (current.timestamp - previous.timestamp).total_seconds()
         if elapsed <= 0 or elapsed > MAX_GAP_SECONDS:
             return None
@@ -41,26 +39,15 @@ def build_geomagnetic_model_features(
     latest = window[-1]
     previous = window[-2]
 
-    intensities = [
-        float(row.magnetic_intensity_nt)
-        for row in window
-    ]
+    intensities = [float(row.magnetic_intensity_nt) for row in window]
 
     intensity_mean = sum(intensities) / ROLLING_WINDOW
-    variance = sum(
-        (value - intensity_mean) ** 2
-        for value in intensities
-    ) / ROLLING_WINDOW
-    intensity_std = variance ** 0.5
+    variance = sum((value - intensity_mean) ** 2 for value in intensities) / ROLLING_WINDOW
+    intensity_std = variance**0.5
 
-    magnetic_change = (
-        float(latest.magnetic_intensity_nt)
-        - float(previous.magnetic_intensity_nt)
-    )
+    magnetic_change = float(latest.magnetic_intensity_nt) - float(previous.magnetic_intensity_nt)
 
-    elapsed_minutes = (
-        latest.timestamp - previous.timestamp
-    ).total_seconds() / 60.0
+    elapsed_minutes = (latest.timestamp - previous.timestamp).total_seconds() / 60.0
 
     if elapsed_minutes <= 0:
         return None

@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.db.session import SessionLocal
@@ -35,6 +36,8 @@ from app.services.ingestion.geomagnetic_ingestion import (
     BOU_STATION_CODE,
     BOU_STATION_NAME,
     fetch_bou_readings,
+)
+from app.services.ingestion.geomagnetic_ingestion import (
     reading_to_record as geomagnetic_reading_to_record,
 )
 from app.services.ingestion.ndbc_client import (
@@ -46,7 +49,6 @@ from app.services.pipeline import (
     run_geomagnetic_pipeline,
     run_wave_pipeline,
 )
-
 
 logger = logging.getLogger(__name__)
 
@@ -151,9 +153,7 @@ class AutomaticRunner:
         completed = datetime.now(UTC)
 
         result["completed_at"] = completed.isoformat()
-        result["duration_seconds"] = (
-            completed - started
-        ).total_seconds()
+        result["duration_seconds"] = (completed - started).total_seconds()
 
         logger.info(
             "Automatic ingestion and Fusion cycle completed in %.2f seconds.",
@@ -175,17 +175,13 @@ class AutomaticRunner:
             )
 
             if not readings:
-                raise RuntimeError(
-                    f"NDBC returned no readings for station {station_code}."
-                )
+                raise RuntimeError(f"NDBC returned no readings for station {station_code}.")
 
             db = SessionLocal()
 
             try:
                 station = db.execute(
-                    select(SensorMetadata).where(
-                        SensorMetadata.station_code == station_code
-                    )
+                    select(SensorMetadata).where(SensorMetadata.station_code == station_code)
                 ).scalar_one_or_none()
 
                 latest_stored = None
@@ -198,9 +194,7 @@ class AutomaticRunner:
                             WaveMeasurement.source == "NOAA-NDBC",
                             WaveMeasurement.is_fixture.is_(False),
                         )
-                        .order_by(
-                            WaveMeasurement.timestamp.desc()
-                        )
+                        .order_by(WaveMeasurement.timestamp.desc())
                         .limit(1)
                     ).scalar_one_or_none()
             finally:
@@ -208,39 +202,26 @@ class AutomaticRunner:
 
             if latest_stored is not None:
                 new_readings = [
-                    reading
-                    for reading in readings
-                    if reading.timestamp > latest_stored
+                    reading for reading in readings if reading.timestamp > latest_stored
                 ]
             else:
                 new_readings = readings
 
             if not new_readings:
-                newest_available = max(
-                    reading.timestamp for reading in readings
-                )
+                newest_available = max(reading.timestamp for reading in readings)
 
                 result["pillars"]["wave"] = {
                     "status": "no_new_data",
                     "station_code": station_code,
                     "latest_stored_timestamp": (
-                        latest_stored.isoformat()
-                        if latest_stored is not None
-                        else None
+                        latest_stored.isoformat() if latest_stored is not None else None
                     ),
-                    "latest_available_timestamp": (
-                        newest_available.isoformat()
-                    ),
+                    "latest_available_timestamp": (newest_available.isoformat()),
                 }
 
                 logger.info(
-                    "No new NOAA/NDBC wave data available: "
-                    "stored=%s available=%s",
-                    (
-                        latest_stored.isoformat()
-                        if latest_stored is not None
-                        else None
-                    ),
+                    "No new NOAA/NDBC wave data available: " "stored=%s available=%s",
+                    (latest_stored.isoformat() if latest_stored is not None else None),
                     newest_available.isoformat(),
                 )
                 return
@@ -270,12 +251,8 @@ class AutomaticRunner:
             finally:
                 db.close()
 
-            oldest_timestamp = min(
-                reading.timestamp for reading in new_readings
-            )
-            newest_timestamp = max(
-                reading.timestamp for reading in new_readings
-            )
+            oldest_timestamp = min(reading.timestamp for reading in new_readings)
+            newest_timestamp = max(reading.timestamp for reading in new_readings)
 
             result["pillars"]["wave"] = {
                 "status": "success",
@@ -286,17 +263,14 @@ class AutomaticRunner:
             }
 
             logger.info(
-                "Automatic Wave ingestion succeeded: "
-                "station=%s new_readings=%s newest=%s",
+                "Automatic Wave ingestion succeeded: " "station=%s new_readings=%s newest=%s",
                 station_code,
                 len(new_readings),
                 newest_timestamp.isoformat(),
             )
 
         except Exception as exc:
-            logger.exception(
-                "Automatic Wave ingestion failed."
-            )
+            logger.exception("Automatic Wave ingestion failed.")
 
             result["status"] = "partial_failure"
             result["pillars"]["wave"] = {
@@ -317,9 +291,7 @@ class AutomaticRunner:
 
             try:
                 station = db.execute(
-                    select(SensorMetadata).where(
-                        SensorMetadata.station_code == station_code
-                    )
+                    select(SensorMetadata).where(SensorMetadata.station_code == station_code)
                 ).scalar_one_or_none()
 
                 latest_stored = None
@@ -329,46 +301,35 @@ class AutomaticRunner:
                         select(GeomagneticMeasurement.timestamp)
                         .where(
                             GeomagneticMeasurement.station_id == station.id,
-                            GeomagneticMeasurement.source
-                            == "INTERMAGNET-BGS",
+                            GeomagneticMeasurement.source == "INTERMAGNET-BGS",
                             GeomagneticMeasurement.is_fixture.is_(False),
                         )
-                        .order_by(
-                            GeomagneticMeasurement.timestamp.desc()
-                        )
+                        .order_by(GeomagneticMeasurement.timestamp.desc())
                         .limit(1)
                     ).scalar_one_or_none()
             finally:
                 db.close()
 
             end = BGS_LATEST_AVAILABLE
-            start = end - timedelta(
-                hours=GEOMAGNETIC_INITIAL_WINDOW_HOURS
-            )
+            start = end - timedelta(hours=GEOMAGNETIC_INITIAL_WINDOW_HOURS)
 
             if latest_stored is not None and latest_stored >= start:
                 result["pillars"]["geomagnetic"] = {
                     "status": "no_new_data",
                     "station_code": station_code,
-                    "latest_stored_timestamp": (
-                        latest_stored.isoformat()
-                    ),
-                    "latest_available_timestamp": (
-                        end.isoformat()
-                    ),
+                    "latest_stored_timestamp": (latest_stored.isoformat()),
+                    "latest_available_timestamp": (end.isoformat()),
                 }
 
                 logger.info(
-                    "No new BGS geomagnetic data available: "
-                    "stored=%s available=%s",
+                    "No new BGS geomagnetic data available: " "stored=%s available=%s",
                     latest_stored.isoformat(),
                     end.isoformat(),
                 )
                 return
 
             logger.info(
-                "Fetching latest available BOU historical window: "
-                "%s to %s.",
+                "Fetching latest available BOU historical window: " "%s to %s.",
                 start.isoformat(),
                 end.isoformat(),
             )
@@ -385,30 +346,19 @@ class AutomaticRunner:
                 )
 
             if latest_stored is not None:
-                readings = [
-                    reading
-                    for reading in readings
-                    if reading.timestamp > latest_stored
-                ]
+                readings = [reading for reading in readings if reading.timestamp > latest_stored]
 
             if not readings:
                 result["pillars"]["geomagnetic"] = {
                     "status": "no_new_data",
                     "station_code": station_code,
                     "latest_stored_timestamp": (
-                        latest_stored.isoformat()
-                        if latest_stored is not None
-                        else None
+                        latest_stored.isoformat() if latest_stored is not None else None
                     ),
-                    "latest_available_timestamp": (
-                        end.isoformat()
-                    ),
+                    "latest_available_timestamp": (end.isoformat()),
                 }
 
-                logger.info(
-                    "All BGS observations in the latest window "
-                    "were already stored."
-                )
+                logger.info("All BGS observations in the latest window " "were already stored.")
                 return
 
             raw_records = [
@@ -436,12 +386,8 @@ class AutomaticRunner:
             finally:
                 db.close()
 
-            oldest_timestamp = min(
-                reading.timestamp for reading in readings
-            )
-            newest_timestamp = max(
-                reading.timestamp for reading in readings
-            )
+            oldest_timestamp = min(reading.timestamp for reading in readings)
+            newest_timestamp = max(reading.timestamp for reading in readings)
 
             result["pillars"]["geomagnetic"] = {
                 "status": "success",
@@ -452,17 +398,14 @@ class AutomaticRunner:
             }
 
             logger.info(
-                "Automatic Geomagnetic ingestion succeeded: "
-                "station=%s readings=%s newest=%s",
+                "Automatic Geomagnetic ingestion succeeded: " "station=%s readings=%s newest=%s",
                 station_code,
                 len(readings),
                 newest_timestamp.isoformat(),
             )
 
         except Exception as exc:
-            logger.exception(
-                "Automatic Geomagnetic ingestion failed."
-            )
+            logger.exception("Automatic Geomagnetic ingestion failed.")
 
             result["status"] = "partial_failure"
             result["pillars"]["geomagnetic"] = {
@@ -523,9 +466,7 @@ class AutomaticRunner:
                 db.close()
 
         except Exception as exc:
-            logger.exception(
-                "Automatic communication ingestion failed."
-            )
+            logger.exception("Automatic communication ingestion failed.")
 
             result["status"] = "partial_failure"
             result["pillars"]["communication"] = {
@@ -535,7 +476,7 @@ class AutomaticRunner:
 
     def _build_wave_payload(
         self,
-        db,
+        db: Session,
     ) -> dict[str, Any] | None:
         """Build the Wave model payload from the newest complete DB record.
 
@@ -548,9 +489,7 @@ class AutomaticRunner:
         left unchanged.
         """
         station = db.execute(
-            select(SensorMetadata).where(
-                SensorMetadata.station_code == WAVE_STATION_CODE
-            )
+            select(SensorMetadata).where(SensorMetadata.station_code == WAVE_STATION_CODE)
         ).scalar_one_or_none()
 
         if station is None:
@@ -573,14 +512,12 @@ class AutomaticRunner:
         )
 
         for measurement in measurements:
-            raw_values = [
-                measurement.wave_height_m,
-                measurement.dominant_wave_period_s,
-                measurement.wind_speed_mps,
-                measurement.atmospheric_pressure_hpa,
-            ]
-
-            if any(value is None for value in raw_values):
+            if (
+                measurement.wave_height_m is None
+                or measurement.dominant_wave_period_s is None
+                or measurement.wind_speed_mps is None
+                or measurement.atmospheric_pressure_hpa is None
+            ):
                 continue
 
             feature = db.execute(
@@ -596,15 +533,13 @@ class AutomaticRunner:
             if feature is None:
                 continue
 
-            feature_values = [
-                feature.wave_height_rolling_mean_m,
-                feature.wave_height_rolling_std_m,
-                feature.wave_energy,
-                feature.pressure_trend_hpa_per_hr,
-                feature.wind_trend_mps_per_hr,
-            ]
-
-            if any(value is None for value in feature_values):
+            if (
+                feature.wave_height_rolling_mean_m is None
+                or feature.wave_height_rolling_std_m is None
+                or feature.wave_energy is None
+                or feature.pressure_trend_hpa_per_hr is None
+                or feature.wind_trend_mps_per_hr is None
+            ):
                 continue
 
             logger.info(
@@ -614,35 +549,18 @@ class AutomaticRunner:
 
             return {
                 "wave_height_m": float(measurement.wave_height_m),
-                "dominant_wave_period_s": float(
-                    measurement.dominant_wave_period_s
-                ),
-                "wind_speed_mps": float(
-                    measurement.wind_speed_mps
-                ),
-                "atmospheric_pressure_hpa": float(
-                    measurement.atmospheric_pressure_hpa
-                ),
-                "wave_height_rolling_mean_m": float(
-                    feature.wave_height_rolling_mean_m
-                ),
-                "wave_height_rolling_std_m": float(
-                    feature.wave_height_rolling_std_m
-                ),
-                "wave_energy": float(
-                    feature.wave_energy
-                ),
-                "pressure_trend_hpa_per_hr": float(
-                    feature.pressure_trend_hpa_per_hr
-                ),
-                "wind_trend_mps_per_hr": float(
-                    feature.wind_trend_mps_per_hr
-                ),
+                "dominant_wave_period_s": float(measurement.dominant_wave_period_s),
+                "wind_speed_mps": float(measurement.wind_speed_mps),
+                "atmospheric_pressure_hpa": float(measurement.atmospheric_pressure_hpa),
+                "wave_height_rolling_mean_m": float(feature.wave_height_rolling_mean_m),
+                "wave_height_rolling_std_m": float(feature.wave_height_rolling_std_m),
+                "wave_energy": float(feature.wave_energy),
+                "pressure_trend_hpa_per_hr": float(feature.pressure_trend_hpa_per_hr),
+                "wind_trend_mps_per_hr": float(feature.wind_trend_mps_per_hr),
             }
 
         logger.warning(
-            "No complete Wave model input found among the latest "
-            "%s NOAA observations.",
+            "No complete Wave model input found among the latest " "%s NOAA observations.",
             len(measurements),
         )
 
@@ -650,13 +568,11 @@ class AutomaticRunner:
 
     def _build_geomagnetic_payload(
         self,
-        db,
+        db: Session,
     ) -> dict[str, float] | None:
         """Build the Geo model payload using the existing runtime builder."""
         station = db.execute(
-            select(SensorMetadata).where(
-                SensorMetadata.station_code == BOU_STATION_CODE
-            )
+            select(SensorMetadata).where(SensorMetadata.station_code == BOU_STATION_CODE)
         ).scalar_one_or_none()
 
         if station is None:
@@ -667,8 +583,7 @@ class AutomaticRunner:
                 select(GeomagneticMeasurement)
                 .where(
                     GeomagneticMeasurement.station_id == station.id,
-                    GeomagneticMeasurement.source
-                    == "INTERMAGNET-BGS",
+                    GeomagneticMeasurement.source == "INTERMAGNET-BGS",
                     GeomagneticMeasurement.is_fixture.is_(False),
                 )
                 .order_by(
@@ -681,8 +596,7 @@ class AutomaticRunner:
 
         if len(measurements) < 60:
             logger.warning(
-                "Only %s Geo measurements available; "
-                "60 continuous observations are required.",
+                "Only %s Geo measurements available; " "60 continuous observations are required.",
                 len(measurements),
             )
             return None
@@ -691,14 +605,11 @@ class AutomaticRunner:
 
     def _build_communication_payload(
         self,
-        db,
+        db: Session,
     ) -> dict[str, Any] | None:
         """Build the Communication model payload from latest DB records."""
         station = db.execute(
-            select(SensorMetadata).where(
-                SensorMetadata.station_code
-                == COMMUNICATION_STATION_CODE
-            )
+            select(SensorMetadata).where(SensorMetadata.station_code == COMMUNICATION_STATION_CODE)
         ).scalar_one_or_none()
 
         if station is None:
@@ -736,19 +647,8 @@ class AutomaticRunner:
             )
             return None
 
-        required_values = [
-            event.latency_ms,
-            event.packet_loss_pct,
-            event.signal_strength_dbm,
-            event.dropout_duration_s,
-            feature.reliability_score,
-            feature.rolling_dropout_rate,
-        ]
-
-        if any(value is None for value in required_values):
-            logger.warning(
-                "Latest Communication model inputs contain missing values."
-            )
+        if feature.rolling_dropout_rate is None:
+            logger.warning("Latest Communication model inputs contain missing values.")
             return None
 
         return {
@@ -756,12 +656,8 @@ class AutomaticRunner:
             "packet_loss_pct": float(event.packet_loss_pct),
             "signal_strength_dbm": float(event.signal_strength_dbm),
             "dropout_duration_s": float(event.dropout_duration_s),
-            "reliability_score": float(
-                feature.reliability_score
-            ),
-            "rolling_dropout_rate": float(
-                feature.rolling_dropout_rate
-            ),
+            "reliability_score": float(feature.reliability_score),
+            "rolling_dropout_rate": float(feature.rolling_dropout_rate),
             "message_interval_s": (
                 float(feature.message_interval_s)
                 if feature.message_interval_s is not None
@@ -834,14 +730,11 @@ class AutomaticRunner:
                 "overall_risk": fusion_result.overall_risk,
                 "risk_score": fusion_result.risk_score,
                 "overall_confidence": fusion_result.overall_confidence,
-                "prediction_timestamp": (
-                    fusion_result.prediction_timestamp.isoformat()
-                ),
+                "prediction_timestamp": (fusion_result.prediction_timestamp.isoformat()),
             }
 
             logger.info(
-                "Automatic Fusion succeeded: modules=%s risk=%s "
-                "score=%.4f confidence=%.4f",
+                "Automatic Fusion succeeded: modules=%s risk=%s " "score=%.4f confidence=%.4f",
                 available_modules,
                 fusion_result.overall_risk,
                 fusion_result.risk_score,
@@ -851,9 +744,7 @@ class AutomaticRunner:
         except Exception as exc:
             db.rollback()
 
-            logger.exception(
-                "Automatic Fusion failed."
-            )
+            logger.exception("Automatic Fusion failed.")
 
             result["status"] = "partial_failure"
             result["fusion"] = {
@@ -870,16 +761,14 @@ class AutomaticRunner:
             try:
                 await self.run_once()
             except Exception:
-                logger.exception(
-                    "Automatic ingestion/Fusion cycle failed."
-                )
+                logger.exception("Automatic ingestion/Fusion cycle failed.")
 
             try:
                 await asyncio.wait_for(
                     self._stop_event.wait(),
                     timeout=self.interval_seconds,
                 )
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 continue
 
 
@@ -897,4 +786,3 @@ def create_runner(
     return AutomaticRunner(
         interval_seconds=interval_seconds,
     )
-

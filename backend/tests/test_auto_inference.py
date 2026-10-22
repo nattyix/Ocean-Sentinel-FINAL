@@ -82,9 +82,7 @@ def _worker(db: Session, **overrides: Any) -> TelemetryInferenceWorker:
         "auto_inference_min_interval_s": 0,
     }
     defaults.update(overrides)
-    return TelemetryInferenceWorker(
-        sessionmaker(bind=db.get_bind()), Settings(**defaults)
-    )
+    return TelemetryInferenceWorker(sessionmaker(bind=db.get_bind()), Settings(**defaults))
 
 
 def _satisfiable(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -256,9 +254,7 @@ def test_stale_disconnected_device_is_not_inferred(
     _satisfiable(monkeypatch)
     old = datetime.now(UTC) - timedelta(minutes=30)
     for i in range(6):
-        _insert_packet(
-            db_session, sequence=6 - i, received_at=old + timedelta(seconds=2 * i)
-        )
+        _insert_packet(db_session, sequence=6 - i, received_at=old + timedelta(seconds=2 * i))
 
     assert _worker(db_session).tick() is None
     assert db_session.query(FusionResultRecord).count() == 0
@@ -275,9 +271,7 @@ def test_jitter_within_tolerance_still_infers(
     _satisfiable(monkeypatch)
     base = datetime.now(UTC) - timedelta(seconds=8)
     for i in range(6):
-        _insert_packet(
-            db_session, sequence=6 - i, received_at=base + timedelta(seconds=2 * i)
-        )
+        _insert_packet(db_session, sequence=6 - i, received_at=base + timedelta(seconds=2 * i))
 
     worker = _worker(db_session, auto_inference_stale_after_s=15.0)
     assert worker.tick() is not None

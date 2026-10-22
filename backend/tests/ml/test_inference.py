@@ -100,9 +100,7 @@ def test_cv_inference_returns_full_prediction_contract() -> None:
     registry.set_latest("cv", version)
     model_loader.clear_model_cache()
 
-    sample_image_path = next(
-        (FIXTURE_CV_DIR / "1. Training" / "1").glob("*.jpg")
-    )
+    sample_image_path = next((FIXTURE_CV_DIR / "1. Training" / "1").glob("*.jpg"))
     response = cv_engine.predict(sample_image_path.read_bytes())
 
     assert response.predicted_class.startswith("beaufort_")

@@ -59,9 +59,7 @@ def compute_message_interval_features(
         interval_s = (current - previous).total_seconds()
 
         if interval_s <= 0:
-            raise ValueError(
-                "timestamps must be strictly increasing."
-            )
+            raise ValueError("timestamps must be strictly increasing.")
 
         deviation_s = abs(interval_s - nominal_interval_s)
 
@@ -131,9 +129,7 @@ def compute_communication_features(
             {
                 "reliability_score": reliability[i],
                 "rolling_dropout_rate": dropout_rate[i],
-                "message_interval_s": interval_features[i][
-                    "message_interval_s"
-                ],
+                "message_interval_s": interval_features[i]["message_interval_s"],
                 "message_interval_deviation_s": interval_features[i][
                     "message_interval_deviation_s"
                 ],

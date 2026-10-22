@@ -6,22 +6,25 @@ results. They are separate from the physical hardware command API.
 
 from __future__ import annotations
 
+from typing import Literal, cast
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import NotFoundError
 from app.db.session import get_db
+from app.models.alert import AlertRecord
 from app.schemas.alert import AlertAcknowledgeResponse, AlertResponse
 from app.services.fusion import alert as alert_service
 
 router = APIRouter(prefix="/alerts", tags=["alerts"])
 
 
-def _to_response(record) -> AlertResponse:
+def _to_response(record: AlertRecord) -> AlertResponse:
     return AlertResponse(
         id=record.id,
         created_at=record.created_at,
-        alert_level=record.alert_level,
+        alert_level=cast(Literal["info", "advisory", "urgent"], record.alert_level),
         risk_tier=record.risk_tier,
         risk_score=record.risk_score,
         confidence=record.confidence,

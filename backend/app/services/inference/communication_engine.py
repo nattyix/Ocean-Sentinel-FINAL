@@ -23,7 +23,6 @@ from ml.shared.explainability import (
     top_contributing_features,
 )
 
-
 NOMINAL_MESSAGE_INTERVAL_S = 600.0
 
 
@@ -61,21 +60,15 @@ def predict(request: CommunicationPredictionRequest) -> CommunicationPredictionR
     deployment_threshold = bundle.metadata.extra.get("deployment_threshold")
 
     if selected_model is None:
-        raise ValueError(
-            "Communication model metadata is missing selected_model."
-        )
+        raise ValueError("Communication model metadata is missing selected_model.")
 
     if deployment_threshold is None:
-        raise ValueError(
-            "Communication model metadata is missing deployment_threshold."
-        )
+        raise ValueError("Communication model metadata is missing deployment_threshold.")
 
     deployment_threshold = float(deployment_threshold)
 
     if selected_model == "random_forest":
-        failure_probability = float(
-            random_forest_anomaly_score(bundle.random_forest, scaled)[0]
-        )
+        failure_probability = float(random_forest_anomaly_score(bundle.random_forest, scaled)[0])
 
         is_anomaly = failure_probability >= deployment_threshold
 
@@ -90,9 +83,7 @@ def predict(request: CommunicationPredictionRequest) -> CommunicationPredictionR
         confidence = float(max(failure_probability, 1.0 - failure_probability))
 
     elif selected_model == "isolation_forest":
-        anomaly_score = float(
-            isolation_forest_anomaly_score(bundle.isolation_forest, scaled)[0]
-        )
+        anomaly_score = float(isolation_forest_anomaly_score(bundle.isolation_forest, scaled)[0])
 
         is_anomaly = anomaly_score >= deployment_threshold
 
@@ -121,9 +112,7 @@ def predict(request: CommunicationPredictionRequest) -> CommunicationPredictionR
         )
 
     else:
-        raise ValueError(
-            f"Unsupported communication selected_model: {selected_model}"
-        )
+        raise ValueError(f"Unsupported communication selected_model: {selected_model}")
 
     top_features = [
         FeatureContributionOut(**feature)
@@ -133,9 +122,7 @@ def predict(request: CommunicationPredictionRequest) -> CommunicationPredictionR
     elapsed_ms = (time.perf_counter() - started) * 1000
 
     return CommunicationPredictionResponse(
-        health_score=health_score_from_reliability(
-            request.reliability_score
-        ),
+        health_score=health_score_from_reliability(request.reliability_score),
         failure_probability=failure_probability,
         is_anomaly=is_anomaly,
         top_contributing_features=top_features,

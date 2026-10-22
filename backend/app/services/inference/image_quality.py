@@ -12,7 +12,6 @@ import cv2
 import numpy as np
 from PIL import Image
 
-
 # ---------------------------------------------------------------------------
 # Thresholds
 # ---------------------------------------------------------------------------
@@ -30,7 +29,7 @@ CONTRAST_WARNING_THRESHOLD = 11.0
 CONTRAST_POOR_THRESHOLD = 9.0
 
 
-def assess_image_quality(image: Image.Image) -> dict:
+def assess_image_quality(image: Image.Image) -> dict[str, object]:
     """Assess basic visual quality of an uploaded image.
 
     Returns diagnostic metrics and an overall quality status.
@@ -52,9 +51,7 @@ def assess_image_quality(image: Image.Image) -> dict:
     )
 
     # Variance of the Laplacian is a common lightweight blur indicator.
-    blur_score = float(
-        cv2.Laplacian(gray, cv2.CV_64F).var()
-    )
+    blur_score = float(cv2.Laplacian(gray, cv2.CV_64F).var())
 
     brightness = float(np.mean(gray))
     contrast = float(np.std(gray))
@@ -77,45 +74,27 @@ def assess_image_quality(image: Image.Image) -> dict:
     # -----------------------------------------------------------------------
 
     if blur_score < BLUR_POOR_THRESHOLD:
-        issues.append(
-            f"Image may be severely blurry "
-            f"(blur score {blur_score:.1f})."
-        )
+        issues.append(f"Image may be severely blurry " f"(blur score {blur_score:.1f}).")
     elif blur_score < BLUR_WARNING_THRESHOLD:
-        warnings.append(
-            f"Image may be somewhat blurry "
-            f"(blur score {blur_score:.1f})."
-        )
+        warnings.append(f"Image may be somewhat blurry " f"(blur score {blur_score:.1f}).")
 
     # -----------------------------------------------------------------------
     # Brightness
     # -----------------------------------------------------------------------
 
     if brightness < BRIGHTNESS_LOW_THRESHOLD:
-        issues.append(
-            f"Image is very dark "
-            f"(brightness {brightness:.1f}/255)."
-        )
+        issues.append(f"Image is very dark " f"(brightness {brightness:.1f}/255).")
     elif brightness > BRIGHTNESS_HIGH_THRESHOLD:
-        issues.append(
-            f"Image is very bright or overexposed "
-            f"(brightness {brightness:.1f}/255)."
-        )
+        issues.append(f"Image is very bright or overexposed " f"(brightness {brightness:.1f}/255).")
 
     # -----------------------------------------------------------------------
     # Contrast
     # -----------------------------------------------------------------------
 
     if contrast < CONTRAST_POOR_THRESHOLD:
-        issues.append(
-            f"Image has very low contrast "
-            f"(contrast {contrast:.1f})."
-        )
+        issues.append(f"Image has very low contrast " f"(contrast {contrast:.1f}).")
     elif contrast < CONTRAST_WARNING_THRESHOLD:
-        warnings.append(
-            f"Image has relatively low contrast "
-            f"(contrast {contrast:.1f})."
-        )
+        warnings.append(f"Image has relatively low contrast " f"(contrast {contrast:.1f}).")
 
     # -----------------------------------------------------------------------
     # Overall status

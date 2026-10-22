@@ -53,10 +53,7 @@ def _message(result: FusionResult, alert_level: str) -> str:
     else:
         prefix = f"Fusion Engine reports {risk} maritime risk requiring attention."
 
-    return (
-        f"{prefix} Risk score {score:.2f} with "
-        f"{confidence:.0%} overall confidence."
-    )
+    return f"{prefix} Risk score {score:.2f} with " f"{confidence:.0%} overall confidence."
 
 
 def _evidence(result: FusionResult) -> list[str]:
@@ -68,15 +65,11 @@ def _evidence(result: FusionResult) -> list[str]:
             continue
 
         if contribution.raw_summary:
-            evidence.append(
-                f"{contribution.module.value}: {contribution.raw_summary}"
-            )
+            evidence.append(f"{contribution.module.value}: {contribution.raw_summary}")
 
     for recommendation in result.recommendations:
         if recommendation.priority in {"advisory", "urgent"}:
-            evidence.append(
-                f"Recommendation: {recommendation.action}"
-            )
+            evidence.append(f"Recommendation: {recommendation.action}")
 
     if result.consistency.consistency_level != "INSUFFICIENT_DATA":
         evidence.append(
@@ -146,9 +139,7 @@ def create_alert_from_fusion(
         confidence=result.overall_confidence,
         title=_title(alert_level, risk_tier),
         message=_message(result, alert_level),
-        affected_modules=[
-            module.value for module in result.affected_modules
-        ],
+        affected_modules=[module.value for module in result.affected_modules],
         evidence=_evidence(result),
         consistency=result.consistency.model_dump(),
     )
@@ -182,9 +173,7 @@ def get_latest_alert(
 ) -> AlertRecord | None:
     """Return the most recent software alert."""
     return db.execute(
-        select(AlertRecord)
-        .order_by(AlertRecord.created_at.desc(), AlertRecord.id.desc())
-        .limit(1)
+        select(AlertRecord).order_by(AlertRecord.created_at.desc(), AlertRecord.id.desc()).limit(1)
     ).scalar_one_or_none()
 
 
@@ -193,10 +182,7 @@ def get_alert(
     alert_id: int,
 ) -> AlertRecord | None:
     """Return one software alert by ID."""
-    return db.execute(
-        select(AlertRecord)
-        .where(AlertRecord.id == alert_id)
-    ).scalar_one_or_none()
+    return db.execute(select(AlertRecord).where(AlertRecord.id == alert_id)).scalar_one_or_none()
 
 
 def acknowledge_alert(

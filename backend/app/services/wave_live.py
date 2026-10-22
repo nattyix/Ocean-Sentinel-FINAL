@@ -11,7 +11,6 @@ from sqlalchemy.orm import Session
 from app.models.sensor import SensorMetadata
 from app.models.wave import WaveFeature, WaveMeasurement
 
-
 WAVE_STATION_CODE = "46042"
 WAVE_STATION_NAME = "Monterey Bay"
 WAVE_SOURCE = "NOAA-NDBC"
@@ -30,9 +29,7 @@ def build_latest_wave_payload(
         or None when no complete observation is available.
     """
     station = db.execute(
-        select(SensorMetadata).where(
-            SensorMetadata.station_code == WAVE_STATION_CODE
-        )
+        select(SensorMetadata).where(SensorMetadata.station_code == WAVE_STATION_CODE)
     ).scalar_one_or_none()
 
     if station is None:
@@ -55,14 +52,12 @@ def build_latest_wave_payload(
     )
 
     for measurement in measurements:
-        raw_values = [
-            measurement.wave_height_m,
-            measurement.dominant_wave_period_s,
-            measurement.wind_speed_mps,
-            measurement.atmospheric_pressure_hpa,
-        ]
-
-        if any(value is None for value in raw_values):
+        if (
+            measurement.wave_height_m is None
+            or measurement.dominant_wave_period_s is None
+            or measurement.wind_speed_mps is None
+            or measurement.atmospheric_pressure_hpa is None
+        ):
             continue
 
         feature = db.execute(
@@ -78,15 +73,13 @@ def build_latest_wave_payload(
         if feature is None:
             continue
 
-        feature_values = [
-            feature.wave_height_rolling_mean_m,
-            feature.wave_height_rolling_std_m,
-            feature.wave_energy,
-            feature.pressure_trend_hpa_per_hr,
-            feature.wind_trend_mps_per_hr,
-        ]
-
-        if any(value is None for value in feature_values):
+        if (
+            feature.wave_height_rolling_mean_m is None
+            or feature.wave_height_rolling_std_m is None
+            or feature.wave_energy is None
+            or feature.pressure_trend_hpa_per_hr is None
+            or feature.wind_trend_mps_per_hr is None
+        ):
             continue
 
         timestamp = measurement.timestamp
@@ -102,26 +95,14 @@ def build_latest_wave_payload(
 
         payload = {
             "wave_height_m": float(measurement.wave_height_m),
-            "dominant_wave_period_s": float(
-                measurement.dominant_wave_period_s
-            ),
+            "dominant_wave_period_s": float(measurement.dominant_wave_period_s),
             "wind_speed_mps": float(measurement.wind_speed_mps),
-            "atmospheric_pressure_hpa": float(
-                measurement.atmospheric_pressure_hpa
-            ),
-            "wave_height_rolling_mean_m": float(
-                feature.wave_height_rolling_mean_m
-            ),
-            "wave_height_rolling_std_m": float(
-                feature.wave_height_rolling_std_m
-            ),
+            "atmospheric_pressure_hpa": float(measurement.atmospheric_pressure_hpa),
+            "wave_height_rolling_mean_m": float(feature.wave_height_rolling_mean_m),
+            "wave_height_rolling_std_m": float(feature.wave_height_rolling_std_m),
             "wave_energy": float(feature.wave_energy),
-            "pressure_trend_hpa_per_hr": float(
-                feature.pressure_trend_hpa_per_hr
-            ),
-            "wind_trend_mps_per_hr": float(
-                feature.wind_trend_mps_per_hr
-            ),
+            "pressure_trend_hpa_per_hr": float(feature.pressure_trend_hpa_per_hr),
+            "wind_trend_mps_per_hr": float(feature.wind_trend_mps_per_hr),
         }
 
         metadata = {

@@ -136,9 +136,7 @@ def _command_events(rows: list[HardwareCommandRecord]) -> list[SentinelLogEvent]
         display_source = (
             "Fusion Intelligence"
             if row.source == "fusion"
-            else "Demo Control"
-            if simulated
-            else "Mission Control"
+            else "Demo Control" if simulated else "Mission Control"
         )
         events.append(
             SentinelLogEvent(

@@ -29,7 +29,6 @@ from math import sqrt
 
 from app.schemas.fusion import ModuleContribution
 
-
 MAX_DISPERSION = 0.5
 
 HIGH_CONSISTENCY_THRESHOLD = 0.80
@@ -58,10 +57,7 @@ def _population_standard_deviation(values: list[float]) -> float:
 
     mean = sum(values) / len(values)
 
-    variance = sum(
-        (value - mean) ** 2
-        for value in values
-    ) / len(values)
+    variance = sum((value - mean) ** 2 for value in values) / len(values)
 
     return sqrt(variance)
 
@@ -90,13 +86,13 @@ def calculate_consistency(
     available = [
         contribution
         for contribution in contributions
-        if contribution.available
-        and contribution.risk_score is not None
+        if contribution.available and contribution.risk_score is not None
     ]
 
     risk_scores = {
         contribution.module.value: float(contribution.risk_score)
         for contribution in available
+        if contribution.risk_score is not None
     }
 
     module_names = list(risk_scores.keys())
@@ -117,9 +113,7 @@ def calculate_consistency(
                 disagreement_modules=[],
             )
 
-        contribution = available[0]
-        module_name = contribution.module.value
-        risk_score = float(contribution.risk_score)
+        module_name, risk_score = next(iter(risk_scores.items()))
 
         return ConsistencyResult(
             consistency_score=0.0,
@@ -147,12 +141,12 @@ def calculate_consistency(
 
     highest_risk_module = max(
         risk_scores,
-        key=risk_scores.get,
+        key=risk_scores.__getitem__,
     )
 
     lowest_risk_module = min(
         risk_scores,
-        key=risk_scores.get,
+        key=risk_scores.__getitem__,
     )
 
     risk_score_range = max(values) - min(values)

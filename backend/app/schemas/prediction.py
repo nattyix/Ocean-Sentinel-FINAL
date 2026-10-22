@@ -88,33 +88,21 @@ class CommunicationPredictionResponse(PredictionBase):
 
 
 class CVPredictionResponse(PredictionBase):
-    predicted_class: str = Field(
-        serialization_alias="predictedClass"
-    )
+    predicted_class: str = Field(serialization_alias="predictedClass")
 
     probability_distribution: dict[str, float] = Field(
         serialization_alias="probabilityDistribution"
     )
 
-    gradcam_heatmap_base64: str = Field(
-        serialization_alias="gradcamHeatmapBase64"
-    )
+    gradcam_heatmap_base64: str = Field(serialization_alias="gradcamHeatmapBase64")
 
-    image_quality: dict[str, Any] = Field(
-        serialization_alias="imageQuality"
-    )
+    image_quality: dict[str, Any] = Field(serialization_alias="imageQuality")
 
-    ood_score: float = Field(
-        serialization_alias="oodScore"
-    )
+    ood_score: float = Field(serialization_alias="oodScore")
 
-    ood_status: str = Field(
-        serialization_alias="oodStatus"
-    )
+    ood_status: str = Field(serialization_alias="oodStatus")
 
-    ood_nearest_class: str = Field(
-        serialization_alias="oodNearestClass"
-    )
+    ood_nearest_class: str = Field(serialization_alias="oodNearestClass")
 
 
 class ModelNotTrainedResponse(BaseModel):

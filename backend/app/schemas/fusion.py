@@ -118,9 +118,7 @@ class FusionConsistency(BaseModel):
 
 
 class FusionResult(BaseModel):
-    overall_risk: MaritimeRisk = Field(
-        serialization_alias="overallRisk"
-    )
+    overall_risk: MaritimeRisk = Field(serialization_alias="overallRisk")
     overall_confidence: float = Field(
         ge=0.0,
         le=1.0,
@@ -131,30 +129,16 @@ class FusionResult(BaseModel):
         le=1.0,
         serialization_alias="riskScore",
     )
-    risk_trend: Literal["improving", "stable", "worsening"] = Field(
-        serialization_alias="riskTrend"
-    )
-    contributing_factors: dict[str, float] = Field(
-        serialization_alias="contributingFactors"
-    )
+    risk_trend: Literal["improving", "stable", "worsening"] = Field(serialization_alias="riskTrend")
+    contributing_factors: dict[str, float] = Field(serialization_alias="contributingFactors")
     reasoning: list[str]
     recommendations: list[Recommendation]
-    affected_modules: list[ModuleName] = Field(
-        serialization_alias="affectedModules"
-    )
-    module_details: list[ModuleContribution] = Field(
-        serialization_alias="moduleDetails"
-    )
+    affected_modules: list[ModuleName] = Field(serialization_alias="affectedModules")
+    module_details: list[ModuleContribution] = Field(serialization_alias="moduleDetails")
     consistency: FusionConsistency
-    risk_timeline: list[RiskTimelinePoint] = Field(
-        serialization_alias="riskTimeline"
-    )
-    prediction_timestamp: datetime = Field(
-        serialization_alias="predictionTimestamp"
-    )
-    fusion_latency_ms: float = Field(
-        serialization_alias="fusionLatencyMs"
-    )
+    risk_timeline: list[RiskTimelinePoint] = Field(serialization_alias="riskTimeline")
+    prediction_timestamp: datetime = Field(serialization_alias="predictionTimestamp")
+    fusion_latency_ms: float = Field(serialization_alias="fusionLatencyMs")
     fusion_strategy: str = Field(
         default="weighted_confidence_fusion",
         serialization_alias="fusionStrategy",

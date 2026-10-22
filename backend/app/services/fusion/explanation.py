@@ -50,16 +50,10 @@ def build_reasoning(
 
         if not contribution.available:
             reason = contribution.unavailable_reason or "no usable output"
-            reasoning.append(
-                f"{display_name}: unavailable ({reason})."
-            )
+            reasoning.append(f"{display_name}: unavailable ({reason}).")
             continue
 
-        preliminary_note = (
-            " [preliminary model]"
-            if contribution.is_preliminary
-            else ""
-        )
+        preliminary_note = " [preliminary model]" if contribution.is_preliminary else ""
 
         # Preserve the original model-derived explanation.
         summary = contribution.raw_summary.strip()
@@ -82,9 +76,7 @@ def build_reasoning(
                     f"with {confidence_text} confidence."
                 )
             else:
-                reasoning.append(
-                    f"{display_name}: normalized risk score {risk_text}."
-                )
+                reasoning.append(f"{display_name}: normalized risk score {risk_text}.")
 
         # Use the actual contribution percentage calculated by the
         # weighted-confidence fusion engine.
@@ -100,8 +92,7 @@ def build_reasoning(
     if consistency is not None:
         if consistency.consistency_level == "INSUFFICIENT_DATA":
             reasoning.append(
-                "Cross-modal consistency: insufficient data to compare "
-                "module risk scores."
+                "Cross-modal consistency: insufficient data to compare " "module risk scores."
             )
         else:
             reasoning.append(
@@ -115,12 +106,8 @@ def build_reasoning(
                 consistency.highest_risk_module is not None
                 and consistency.lowest_risk_module is not None
             ):
-                highest = _display_name(
-                    ModuleName(consistency.highest_risk_module)
-                )
-                lowest = _display_name(
-                    ModuleName(consistency.lowest_risk_module)
-                )
+                highest = _display_name(ModuleName(consistency.highest_risk_module))
+                lowest = _display_name(ModuleName(consistency.lowest_risk_module))
 
                 reasoning.append(
                     f"Risk comparison: {highest} reported the highest "
@@ -130,13 +117,9 @@ def build_reasoning(
 
             if consistency.disagreement_modules:
                 disagreement_names = ", ".join(
-                    _display_name(ModuleName(module))
-                    for module in consistency.disagreement_modules
+                    _display_name(ModuleName(module)) for module in consistency.disagreement_modules
                 )
-                reasoning.append(
-                    f"Cross-modal disagreement detected in: "
-                    f"{disagreement_names}."
-                )
+                reasoning.append(f"Cross-modal disagreement detected in: " f"{disagreement_names}.")
 
     # ------------------------------------------------------------------
     # 3. Identify the largest actual fusion contributor.
@@ -144,14 +127,12 @@ def build_reasoning(
     if factors:
         highest_contributor = max(
             factors,
-            key=factors.get,
+            key=factors.__getitem__,
         )
         highest_percentage = factors[highest_contributor]
 
         try:
-            highest_name = _display_name(
-                ModuleName(highest_contributor)
-            )
+            highest_name = _display_name(ModuleName(highest_contributor))
         except ValueError:
             # Defensive fallback if a future module is added without
             # updating the enum at the same time.
@@ -165,8 +146,6 @@ def build_reasoning(
     # ------------------------------------------------------------------
     # 4. Final assessment.
     # ------------------------------------------------------------------
-    reasoning.append(
-        f"Overall assessment: {overall_risk.value}."
-    )
+    reasoning.append(f"Overall assessment: {overall_risk.value}.")
 
     return reasoning

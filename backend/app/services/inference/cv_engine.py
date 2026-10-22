@@ -12,6 +12,7 @@ import io
 import json
 import time
 from pathlib import Path
+from typing import Any, cast
 
 import numpy as np
 import torch
@@ -19,34 +20,26 @@ from PIL import Image
 from torchvision import transforms
 
 from app.schemas.prediction import CVPredictionResponse
-from app.services.inference.model_loader import load_cv_bundle
 from app.services.inference.image_quality import assess_image_quality
+from app.services.inference.model_loader import load_cv_bundle
 from ml.cv.dataset import IMAGE_SIZE, denormalize
 from ml.cv.gradcam import GradCAM, get_mobilenet_target_layer, overlay_heatmap
-
 
 # ---------------------------------------------------------------------
 # OOD detector
 # ---------------------------------------------------------------------
 
-_OOD_DIR = (
-    Path(__file__).resolve().parents[3]
-    / "models"
-    / "artifacts"
-    / "cv"
-    / "ood"
-)
+_OOD_DIR = Path(__file__).resolve().parents[3] / "models" / "artifacts" / "cv" / "ood"
 
 _OOD_METADATA_PATH = _OOD_DIR / "ood_detector.json"
 _OOD_STATS_PATH = _OOD_DIR / "ood_detector_stats.npz"
 
 
-def _load_ood_detector():
+def _load_ood_detector() -> dict[str, Any]:
     """Load the fitted class-conditional OOD detector."""
 
     with open(
         _OOD_METADATA_PATH,
-        "r",
         encoding="utf-8",
     ) as f:
         metadata = json.load(f)
@@ -63,7 +56,7 @@ def _load_ood_detector():
 _OOD_DETECTOR = _load_ood_detector()
 
 
-def _calculate_ood_score(feature_vector: np.ndarray):
+def _calculate_ood_score(feature_vector: np.ndarray) -> tuple[float, str, str]:
     """
     Calculate the class-conditional standardized distance.
 
@@ -82,15 +75,9 @@ def _calculate_ood_score(feature_vector: np.ndarray):
     for class_index in range(len(class_means)):
         diff = feature_vector - class_means[class_index]
 
-        standardized_squared = (
-            diff * diff
-        ) / class_variances[class_index]
+        standardized_squared = (diff * diff) / class_variances[class_index]
 
-        distance = float(
-            np.sqrt(
-                np.mean(standardized_squared)
-            )
-        )
+        distance = float(np.sqrt(np.mean(standardized_squared)))
 
         distances.append(distance)
 
@@ -99,13 +86,9 @@ def _calculate_ood_score(feature_vector: np.ndarray):
 
     thresholds = metadata["thresholds"]
 
-    known_threshold = float(
-        thresholds["known_max"]
-    )
+    known_threshold = float(thresholds["known_max"])
 
-    unknown_threshold = float(
-        thresholds["unknown_min"]
-    )
+    unknown_threshold = float(thresholds["unknown_min"])
 
     if ood_score < known_threshold:
         ood_status = "KNOWN"
@@ -114,7 +97,7 @@ def _calculate_ood_score(feature_vector: np.ndarray):
     else:
         ood_status = "UNKNOWN"
 
-    class_names = metadata["classes"]
+    class_names: list[str] = metadata["classes"]
 
     return (
         ood_score,
@@ -146,14 +129,13 @@ _TRANSFORM = transforms.Compose(
 # Prediction
 # ---------------------------------------------------------------------
 
+
 def predict(image_bytes: bytes) -> CVPredictionResponse:
     started = time.perf_counter()
 
     bundle = load_cv_bundle()
 
-    image = Image.open(
-        io.BytesIO(image_bytes)
-    ).convert("RGB")
+    image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
 
     # Image quality assessment
     image_quality = assess_image_quality(image)
@@ -181,9 +163,7 @@ def predict(image_bytes: bytes) -> CVPredictionResponse:
             .tolist()
         )
 
-    predicted_class = bundle.class_names[
-        result.predicted_class
-    ]
+    predicted_class = bundle.class_names[result.predicted_class]
 
     probability_distribution = dict(
         zip(
@@ -198,11 +178,10 @@ def predict(image_bytes: bytes) -> CVPredictionResponse:
     # --------------------------------------------------------------
 
     with torch.no_grad():
-        feature_map = bundle.model.features(tensor)
+        feature_map = cast(torch.nn.Sequential, bundle.model.get_submodule("features"))(tensor)
 
         feature_vector = (
-            torch.nn.functional
-            .adaptive_avg_pool2d(
+            torch.nn.functional.adaptive_avg_pool2d(
                 feature_map,
                 (1, 1),
             )
@@ -223,14 +202,7 @@ def predict(image_bytes: bytes) -> CVPredictionResponse:
     # Grad-CAM heatmap
     # --------------------------------------------------------------
 
-    rgb = (
-        denormalize(
-            tensor.squeeze(0)
-        )
-        .permute(1, 2, 0)
-        .numpy()
-        * 255
-    ).astype(np.uint8)
+    rgb = (denormalize(tensor.squeeze(0)).permute(1, 2, 0).numpy() * 255).astype(np.uint8)
 
     overlay = overlay_heatmap(
         rgb,
@@ -244,17 +216,13 @@ def predict(image_bytes: bytes) -> CVPredictionResponse:
         format="PNG",
     )
 
-    heatmap_base64 = base64.b64encode(
-        buffer.getvalue()
-    ).decode("utf-8")
+    heatmap_base64 = base64.b64encode(buffer.getvalue()).decode("utf-8")
 
     # --------------------------------------------------------------
     # Timing
     # --------------------------------------------------------------
 
-    elapsed_ms = (
-        time.perf_counter() - started
-    ) * 1000
+    elapsed_ms = (time.perf_counter() - started) * 1000
 
     # --------------------------------------------------------------
     # Response

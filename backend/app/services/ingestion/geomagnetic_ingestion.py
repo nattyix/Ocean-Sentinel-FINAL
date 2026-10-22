@@ -13,13 +13,12 @@ from __future__ import annotations
 import csv
 import io
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
 import httpx
 
 from app.services.preprocessing.normalization import normalize_timestamp
-
 
 HAPI_BASE_URL = "https://imag-data.bgs.ac.uk/GIN_V1/hapi"
 
@@ -87,7 +86,7 @@ def parse_hapi_csv(raw_text: str) -> list[GeomagneticReading]:
             z = _parse_value(row[3])
             f = _parse_value(row[4])
 
-            if None in (x, y, z, f):
+            if x is None or y is None or z is None or f is None:
                 continue
 
             readings.append(

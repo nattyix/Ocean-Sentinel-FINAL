@@ -72,8 +72,7 @@ def generate_comm_series(
 
     if (
         config.frequency_irregularity_min_minutes <= 0
-        or config.frequency_irregularity_max_minutes
-        <= config.frequency_irregularity_min_minutes
+        or config.frequency_irregularity_max_minutes <= config.frequency_irregularity_min_minutes
     ):
         raise ValueError(
             "Frequency irregularity interval bounds must be positive and "
@@ -194,8 +193,6 @@ def event_to_record(
         "dropout_duration_s": event.dropout_duration_s,
         "is_simulated": True,
         "injected_anomaly_type": (
-            event.injected_anomaly_type.value
-            if event.injected_anomaly_type
-            else None
+            event.injected_anomaly_type.value if event.injected_anomaly_type else None
         ),
     }

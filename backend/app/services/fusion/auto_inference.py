@@ -139,9 +139,7 @@ class TelemetryInferenceWorker:
 
             # A quiet device means no new physical data; inferring from the
             # last known packet would just re-assert a stale reading.
-            age_s = (
-                datetime.now(UTC) - _as_utc_aware(latest.received_at)
-            ).total_seconds()
+            age_s = (datetime.now(UTC) - _as_utc_aware(latest.received_at)).total_seconds()
             if age_s > self._settings.auto_inference_stale_after_s:
                 return None
 
@@ -205,9 +203,7 @@ class TelemetryInferenceWorker:
 
     # --- helpers -----------------------------------------------------------
 
-    def _newest_packet(
-        self, db: Session, device_id: str
-    ) -> HardwareTelemetryRecord | None:
+    def _newest_packet(self, db: Session, device_id: str) -> HardwareTelemetryRecord | None:
         return db.execute(
             select(HardwareTelemetryRecord)
             .where(HardwareTelemetryRecord.device_id == device_id)

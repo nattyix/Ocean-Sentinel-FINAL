@@ -8,7 +8,7 @@ These alerts are separate from the physical hardware command system.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -32,7 +32,7 @@ class AlertCreate(BaseModel):
     message: str
     affected_modules: list[str] = Field(default_factory=list)
     evidence: list[str] = Field(default_factory=list)
-    consistency: dict | None = None
+    consistency: dict[str, Any] | None = None
 
 
 class AlertResponse(BaseModel):
@@ -48,7 +48,7 @@ class AlertResponse(BaseModel):
     message: str
     affected_modules: list[str]
     evidence: list[str]
-    consistency: dict | None = None
+    consistency: dict[str, Any] | None = None
     acknowledged_at: datetime | None = None
 
 

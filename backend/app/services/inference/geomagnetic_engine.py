@@ -14,10 +14,7 @@ from app.schemas.prediction import (
 from app.services.inference.model_loader import load_geomagnetic_bundle
 from ml.geomagnetic.dataset import FEATURE_COLUMNS
 from ml.geomagnetic.model import one_class_svm_anomaly_score
-from ml.shared.explainability import (
-    compute_shap_contributions,
-    top_contributing_features,
-)
+from ml.shared.explainability import compute_shap_contributions
 
 
 def predict(request: GeomagneticPredictionRequest) -> GeomagneticPredictionResponse:
@@ -38,10 +35,7 @@ def predict(request: GeomagneticPredictionRequest) -> GeomagneticPredictionRespo
 
     # Keep the original physical input values separately so that
     # explanations can display meaningful values such as nT and nT/min.
-    raw_values = {
-        feature: float(getattr(request, feature))
-        for feature in feature_names
-    }
+    raw_values = {feature: float(getattr(request, feature)) for feature in feature_names}
 
     raw = np.array(
         [[raw_values[feature] for feature in feature_names]],
@@ -66,8 +60,7 @@ def predict(request: GeomagneticPredictionRequest) -> GeomagneticPredictionRespo
 
     if threshold is None:
         raise ValueError(
-            "Registered geomagnetic model metadata does not contain "
-            "'anomaly_threshold'."
+            "Registered geomagnetic model metadata does not contain " "'anomaly_threshold'."
         )
 
     threshold = float(threshold)
@@ -80,15 +73,9 @@ def predict(request: GeomagneticPredictionRequest) -> GeomagneticPredictionRespo
     # anomaly boundary. This is NOT a calibrated probability.
     margin = abs(score - threshold)
 
-    confidence = float(
-        1.0 - np.exp(
-            -margin / max(abs(threshold), 1.0)
-        )
-    )
+    confidence = float(1.0 - np.exp(-margin / max(abs(threshold), 1.0)))
 
-    confidence = float(
-        np.clip(confidence, 0.0, 1.0)
-    )
+    confidence = float(np.clip(confidence, 0.0, 1.0))
 
     # Explain the same One-Class SVM used for inference.
     # SHAP operates on the scaled feature space.
@@ -103,23 +90,16 @@ def predict(request: GeomagneticPredictionRequest) -> GeomagneticPredictionRespo
 
     # Return the original physical feature values while retaining
     # the SHAP contribution calculated in model space.
-    ranked_features = top_contributing_features(
-        contributions,
-        k=5,
-    )
-
     top_features = [
         FeatureContributionOut(
-            feature=feature["feature"],
-            value=raw_values[feature["feature"]],
-            contribution=float(feature["contribution"]),
+            feature=entry.feature,
+            value=raw_values[entry.feature],
+            contribution=entry.contribution,
         )
-        for feature in ranked_features
+        for entry in contributions[:5]
     ]
 
-    elapsed_ms = (
-        time.perf_counter() - started
-    ) * 1000
+    elapsed_ms = (time.perf_counter() - started) * 1000
 
     return GeomagneticPredictionResponse(
         risk_tier=risk_tier,

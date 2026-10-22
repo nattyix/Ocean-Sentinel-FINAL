@@ -48,13 +48,10 @@ def list_communication_events(
     if end is not None:
         query = query.where(CommunicationEvent.timestamp <= end)
 
-    total = db.scalar(
-        select(func.count()).select_from(query.order_by(None).subquery())
-    )
+    total = db.scalar(select(func.count()).select_from(query.order_by(None).subquery()))
 
     rows = db.scalars(
-        query
-        .order_by(
+        query.order_by(
             CommunicationEvent.timestamp.desc(),
             CommunicationEvent.id.desc(),
         )
@@ -114,7 +111,7 @@ def replay_communication(
         for event in events
     ]
 
-    run = run_communication_pipeline(
+    run_communication_pipeline(
         db,
         station_code=station_code,
         station_name="Communication Replay Station",
