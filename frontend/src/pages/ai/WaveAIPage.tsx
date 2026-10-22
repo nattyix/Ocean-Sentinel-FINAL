@@ -47,8 +47,7 @@ export function WaveAIPage() {
   })
 
   const liveMutation = useMutation({
-    mutationFn: () =>
-      apiClient.post<WaveLivePredictionResponse>('/api/v1/predict/wave/live', {}),
+    mutationFn: () => apiClient.post<WaveLivePredictionResponse>('/api/v1/predict/wave/live', {}),
   })
 
   const activeMutation = mode === 'manual' ? manualMutation : liveMutation
@@ -138,8 +137,8 @@ export function WaveAIPage() {
               </div>
 
               <p className="text-xs text-mist-500">
-                Uses the newest complete real NOAA observation already stored by the
-                automatic ingestion pipeline. No fixture data is used.
+                Uses the newest complete real NOAA observation already stored by the automatic
+                ingestion pipeline. No fixture data is used.
               </p>
             </div>
 
@@ -186,12 +185,9 @@ export function WaveAIPage() {
 
                   <div className="mt-3 grid grid-cols-1 gap-1 text-xs text-mist-400">
                     <span>
-                      Observation:{' '}
-                      {new Date(result.observationTimestamp).toLocaleString()}
+                      Observation: {new Date(result.observationTimestamp).toLocaleString()}
                     </span>
-                    <span>
-                      Data age: {(result.dataAgeSeconds / 3600).toFixed(1)} hours
-                    </span>
+                    <span>Data age: {(result.dataAgeSeconds / 3600).toFixed(1)} hours</span>
                   </div>
 
                   {result.dataStatus === 'stale' && (
@@ -210,9 +206,7 @@ export function WaveAIPage() {
                   label={result.isAnomaly ? 'ANOMALY' : 'NOMINAL'}
                 />
 
-                {result.isPreliminary && (
-                  <StatusBadge passed={false} label="preliminary" />
-                )}
+                {result.isPreliminary && <StatusBadge passed={false} label="preliminary" />}
               </div>
 
               <ConfidenceBar value={result.confidence} label="Confidence" />
@@ -220,9 +214,7 @@ export function WaveAIPage() {
               <div className="grid grid-cols-2 gap-3 text-xs text-mist-400">
                 <span>Anomaly score: {result.anomalyScore.toFixed(4)}</span>
                 <span>Latency: {result.processingTimeMs.toFixed(1)}ms</span>
-                <span className="col-span-2">
-                  Model version: {result.modelVersion}
-                </span>
+                <span className="col-span-2">Model version: {result.modelVersion}</span>
               </div>
 
               {result.preliminaryNote && (
@@ -238,17 +230,10 @@ export function WaveAIPage() {
 
                 <ul className="flex flex-col gap-1">
                   {result.topContributingFeatures.map((f) => (
-                    <li
-                      key={f.feature}
-                      className="flex justify-between text-xs text-mist-400"
-                    >
+                    <li key={f.feature} className="flex justify-between text-xs text-mist-400">
                       <span>{f.feature}</span>
                       <span
-                        className={
-                          f.contribution < 0
-                            ? 'text-critical-400'
-                            : 'text-signal-400'
-                        }
+                        className={f.contribution < 0 ? 'text-critical-400' : 'text-signal-400'}
                       >
                         {f.contribution.toFixed(4)}
                       </span>
@@ -259,15 +244,13 @@ export function WaveAIPage() {
             </div>
           )}
 
-          {!result &&
-            !activeMutation.isPending &&
-            !activeMutation.isError && (
-              <p className="text-sm text-mist-500">
-                {mode === 'live'
-                  ? 'Run Live NOAA Inference to use the latest stored NOAA observation.'
-                  : 'Submit values to run inference.'}
-              </p>
-            )}
+          {!result && !activeMutation.isPending && !activeMutation.isError && (
+            <p className="text-sm text-mist-500">
+              {mode === 'live'
+                ? 'Run Live NOAA Inference to use the latest stored NOAA observation.'
+                : 'Submit values to run inference.'}
+            </p>
+          )}
         </Card>
       </div>
     </div>
